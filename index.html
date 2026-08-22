@@ -723,13 +723,21 @@
 <button class="p" onclick="addNewList()">Create</button></div></div>
 
 <div class="mbk" id="m-taskopt"><div class="mo"><button class="mc" onclick="cM('m-taskopt')">×</button><h3 id="to-title">Task</h3>
-<label style="margin-top:0">Estimated cost</label><input type="number" id="to-cost">
-<button class="sec" onclick="saveTaskCost()">Save cost</button>
-<label>Defer to another day</label><input type="date" id="to-defer">
+<label style="margin-top:0">Estimated / actual cost</label><input type="number" id="to-cost">
+<label>Cost section</label><select id="to-cat" onchange="fillToSubs()"></select>
+<label>Detail</label><select id="to-sub"></select>
+<button class="p" onclick="saveTaskCost()">Save cost &amp; add to expenses</button>
+<label>Follow up / do again on</label><input type="date" id="to-followup">
+<button class="sec" onclick="scheduleTaskFollowUp()">Schedule follow-up task</button>
+<label>Defer this task to another day</label><input type="date" id="to-defer">
 <button class="sec" onclick="deferTask()">Move task to that day</button>
 <label>Cancel with reason</label><input id="to-reason" placeholder="why this isn't happening">
 <button class="sec" onclick="cancelTask()" style="border-color:rgba(184,101,79,.4);color:var(--rust)">Cancel this task</button>
 <button class="sec" onclick="deleteTaskFull()" style="border-color:rgba(184,101,79,.4);color:var(--rust)">Delete permanently</button></div></div>
+
+<div class="mbk" id="m-callopt"><div class="mo"><button class="mc" onclick="cM('m-callopt')">×</button><h3 id="co-title">Call</h3>
+<label style="margin-top:0">Follow up / call again on</label><input type="date" id="co-date">
+<button class="p" onclick="scheduleFollowUp()">Schedule follow-up call</button></div></div>
 
 <script>
 const KEY='basecamp:v8';
@@ -775,6 +783,7 @@ let filter='All',pFilter='All',accFilter='All',calYM=null,calSel=null,achP='day'
 let curDate=null;
 let curList=null,goalPeriod='Weekly';
 let taskActiveId=null,taskActiveDate=null;
+let callActiveId=null,callActiveDate=null;
 
 async function load(){try{const raw=localStorage.getItem(KEY);if(raw){const d=JSON.parse(raw);S=Object.assign(S,d);S.settings=Object.assign({fx:{EGP:1,USD:48,EUR:52,SAR:12.8,AED:13.1},inflation:0,efMonths:3,goldPrice:0,hawl:'',apiKey:''},d.settings||{});}}catch(e){console.error('load',e);}boot();}
 let _t;function save(){clearTimeout(_t);_t=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){console.error(e);alert('Storage is full. Export a backup, then delete some receipt photos.');}},250);}
@@ -959,7 +968,7 @@ function addPrayers(){
  save();render();
  alert(added?added+' prayer'+(added>1?'s':'')+' added to your daily routine.':'The five prayers are already in your routine.');}
 function togT(id){const i=(S.tasks[curDate]||[]).find(x=>x.id===id);if(!i||i.status==='cancelled')return;i.done=!i.done;i.doneDate=i.done?T():'';save();render();}
-function delT(id){S.tasks[curDate]=(S.tasks[curDate]||[]).filter(x=>x.id!==id);save();render();}
+function delT(id){const t=(S.tasks[curDate]||[]).find(x=>x.id===id);if(t&&t.loggedLedgerId)S.ledger=S.ledger.filter(x=>x.id!==t.loggedLedgerId);S.tasks[curDate]=(S.tasks[curDate]||[]).filter(x=>x.id!==id);save();render();}
 function addCall(){const el=document.getElementById('cl-in');const n=el.value.trim();if(!n)return;const d=curDate;if(!S.calls[d])S.calls[d]=[];S.calls[d].push({id:uid('c'),name:n,done:false,answered:null,note:''});el.value='';save();render();}
 function togC(id){const c=(S.calls[curDate]||[]).find(x=>x.id===id);if(!c)return;
  if(!c.done){
@@ -1152,13 +1161,37 @@ function togGoal2(id){const g=S.goalsChk.find(x=>x.id===id);if(!g)return;
  save();render();}
 function delGoal2(id){S.goalsChk=S.goalsChk.filter(x=>x.id!==id);save();render();}
 
-/* ── task lifecycle (cost, defer, cancel) ── */
+/* ── task lifecycle (cost, defer, cancel, follow-up) ── */
 function openTaskOpt(id,date){taskActiveId=id;taskActiveDate=date;const t=(S.tasks[date]||[]).find(x=>x.id===id);if(!t)return;
  document.getElementById('to-title').textContent=t.text;
- document.getElementById('to-cost').value=t.cost||'';document.getElementById('to-defer').value='';document.getElementById('to-reason').value=t.cancelReason||'';
+ document.getElementById('to-cost').value=t.cost||'';
+ document.getElementById('to-cat').innerHTML=expCats().map(c=>`<option ${c.name===t.costCat?'selected':''}>${esc(c.name)}</option>`).join('');
+ fillToSubs();if(t.costSub)document.getElementById('to-sub').value=t.costSub;
+ document.getElementById('to-defer').value='';document.getElementById('to-followup').value='';document.getElementById('to-reason').value=t.cancelReason||'';
  oM('m-taskopt');}
+function fillToSubs(){const c=catBy(document.getElementById('to-cat').value);document.getElementById('to-sub').innerHTML='<option value="">—</option>'+((c&&c.subs)||[]).map(s=>`<option>${esc(s)}</option>`).join('');}
 function saveTaskCost(){const t=(S.tasks[taskActiveDate]||[]).find(x=>x.id===taskActiveId);if(!t)return;
- t.cost=+document.getElementById('to-cost').value||0;save();render();cM('m-taskopt');}
+ const cost=+document.getElementById('to-cost').value||0;
+ const cat=document.getElementById('to-cat').value,sub=document.getElementById('to-sub').value;
+ t.cost=cost;t.costCat=cat;t.costSub=sub;
+ if(cost>0&&cat){
+  if(t.loggedLedgerId){
+   const e=S.ledger.find(x=>x.id===t.loggedLedgerId);
+   if(e){e.amount=cost;e.desc=t.text;e.cat=cat;e.sub=sub;}
+   else{const acc=S.accounts.find(x=>x.type==='Cash in hand')||S.accounts[0];t.loggedLedgerId=log(cat,sub,t.text,cost,'variable',taskActiveDate,'EGP','cash',acc?acc.id:'');}
+  }else{
+   const acc=S.accounts.find(x=>x.type==='Cash in hand')||S.accounts[0];
+   t.loggedLedgerId=log(cat,sub,t.text,cost,'variable',taskActiveDate,'EGP','cash',acc?acc.id:'');
+  }
+ }else if(t.loggedLedgerId){
+  S.ledger=S.ledger.filter(x=>x.id!==t.loggedLedgerId);delete t.loggedLedgerId;
+ }
+ save();render();cM('m-taskopt');}
+function scheduleTaskFollowUp(){const v=document.getElementById('to-followup').value;if(!v)return;
+ const t=(S.tasks[taskActiveDate]||[]).find(x=>x.id===taskActiveId);if(!t)return;
+ if(!S.tasks[v])S.tasks[v]=[];
+ S.tasks[v].push({id:uid('t'),text:t.text,done:false,pri:t.pri||3,cost:0,status:'open',createdDate:v,doneDate:'',followUpFrom:taskActiveDate});
+ save();render();cM('m-taskopt');alert('Follow-up task scheduled for '+fd(v)+'.');}
 function deferTask(){const v=document.getElementById('to-defer').value;if(!v)return;
  const list=S.tasks[taskActiveDate]||[];const t=list.find(x=>x.id===taskActiveId);if(!t)return;
  S.tasks[taskActiveDate]=list.filter(x=>x.id!==taskActiveId);
@@ -1169,7 +1202,18 @@ function deferTask(){const v=document.getElementById('to-defer').value;if(!v)ret
 function cancelTask(){const reason=document.getElementById('to-reason').value.trim();
  const t=(S.tasks[taskActiveDate]||[]).find(x=>x.id===taskActiveId);if(!t)return;
  t.status='cancelled';t.cancelReason=reason;t.cancelDate=T();t.done=false;save();render();cM('m-taskopt');}
-function deleteTaskFull(){S.tasks[taskActiveDate]=(S.tasks[taskActiveDate]||[]).filter(x=>x.id!==taskActiveId);save();render();cM('m-taskopt');}
+function deleteTaskFull(){const t=(S.tasks[taskActiveDate]||[]).find(x=>x.id===taskActiveId);
+ if(t&&t.loggedLedgerId)S.ledger=S.ledger.filter(x=>x.id!==t.loggedLedgerId);
+ S.tasks[taskActiveDate]=(S.tasks[taskActiveDate]||[]).filter(x=>x.id!==taskActiveId);save();render();cM('m-taskopt');}
+
+/* ── call follow-up ── */
+function openCallOpt(id,date){callActiveId=id;callActiveDate=date;const c=(S.calls[date]||[]).find(x=>x.id===id);if(!c)return;
+ document.getElementById('co-title').textContent=c.name;document.getElementById('co-date').value='';oM('m-callopt');}
+function scheduleFollowUp(){const v=document.getElementById('co-date').value;if(!v)return;
+ const c=(S.calls[callActiveDate]||[]).find(x=>x.id===callActiveId);if(!c)return;
+ if(!S.calls[v])S.calls[v]=[];
+ S.calls[v].push({id:uid('c'),name:c.name,done:false,answered:null,note:'',followUpFrom:callActiveDate});
+ save();render();cM('m-callopt');alert('Follow-up call scheduled for '+fd(v)+'.');}
 function saveHealth(){const d=T();const g=i=>{const v=document.getElementById(i).value;return v===''?undefined:(isNaN(+v)?v:+v);};
  const h=Object.assign(S.health[d]||{},{weight:g('h-weight'),bf:g('h-bf'),waist:g('h-waist'),chest:g('h-chest'),arm:g('h-arm'),sys:g('h-sys'),dia:g('h-dia'),hr:g('h-hr'),sugar:g('h-sugar'),steps:g('h-steps'),sleep:g('h-sleep'),water:g('h-water'),energy:g('h-energy'),mood:g('h-mood'),sore:g('h-sore'),training:document.getElementById('h-train').value||undefined,cal:g('h-cal'),prot:g('h-prot'),note:document.getElementById('h-note').value||undefined});
  Object.keys(h).forEach(k=>h[k]===undefined&&delete h[k]);S.health[d]=h;
@@ -1352,13 +1396,14 @@ function rToday_(){const d=curDate,done=S.routineLog[d]||[],rs=S.routines.filter
  const PRI_LABEL={1:'Low',2:'',3:'Medium',4:'',5:'Urgent'};
  const tk=(S.tasks[d]||[]).slice().sort((a,b)=>(b.pri||3)-(a.pri||3));
  document.getElementById('tasks-list').innerHTML=tk.length?tk.map(t=>{const p=t.pri||3;
- return `<div class="hi"><div class="ck ${t.done?'done':''}" onclick="togT('${t.id}')" style="${t.status==='cancelled'?'opacity:.4':''}">${t.done?'✓':''}</div><div class="hn ${t.done||t.status==='cancelled'?'done':''}" style="flex:1">${esc(t.text)}<span class="tag ${p>=5?'w':p>=4?'a':p<=2?'':'b'}" style="margin-left:6px">P${p}${PRI_LABEL[p]?' '+PRI_LABEL[p]:''}</span>${t.cost?`<span class="tag g" style="margin-left:4px">${M(t.cost)}</span>`:''}
+ return `<div class="hi"><div class="ck ${t.done?'done':''}" onclick="togT('${t.id}')" style="${t.status==='cancelled'?'opacity:.4':''}">${t.done?'✓':''}</div><div class="hn ${t.done||t.status==='cancelled'?'done':''}" style="flex:1">${esc(t.text)}<span class="tag ${p>=5?'w':p>=4?'a':p<=2?'':'b'}" style="margin-left:6px">P${p}${PRI_LABEL[p]?' '+PRI_LABEL[p]:''}</span>${t.cost?`<span class="tag g" style="margin-left:4px">${M(t.cost)}${t.loggedLedgerId?' ✓':''}</span>`:''}
+ ${t.followUpFrom?`<div class="m">follow-up from ${fdS(t.followUpFrom)}</div>`:''}
  ${t.status==='cancelled'?`<div class="m" style="color:var(--rust)">Cancelled${t.cancelReason?': '+esc(t.cancelReason):''}</div>`:''}
  ${t.deferredFrom?`<div class="m">moved from ${fdS(t.deferredFrom)}</div>`:''}
  ${t.done&&t.doneDate&&t.doneDate!==t.createdDate?`<div class="m">done ${fdS(t.doneDate)}</div>`:''}
  </div><button class="gh" onclick="openTaskOpt('${t.id}','${d}')">⋯</button><button class="dx" onclick="delT('${t.id}')">×</button></div>`;}).join(''):`<div class="empty">Nothing added.</div>`;
  const cl=S.calls[d]||[];
- document.getElementById('calls-list').innerHTML=cl.length?cl.map(c=>`<div class="hi"><div class="ck ${c.done?'done':''}" onclick="togC('${c.id}')">${c.done?'✓':''}</div><div class="hn ${c.done?'done':''}" style="flex:1">${esc(c.name)}${c.done?` <span class="tag ${c.answered?'ok':'w'}" style="margin-left:6px">${c.answered?'answered':'no answer'}</span>`:''}${c.note?`<div class="m" style="margin-top:2px">${esc(c.note)}</div>`:''}</div><button class="dx" onclick="delC('${c.id}')">×</button></div>`).join(''):`<div class="empty">No calls.</div>`;
+ document.getElementById('calls-list').innerHTML=cl.length?cl.map(c=>`<div class="hi"><div class="ck ${c.done?'done':''}" onclick="togC('${c.id}')">${c.done?'✓':''}</div><div class="hn" style="flex:1">${esc(c.name)}${c.done?` <span class="tag ${c.answered?'ok':'w'}" style="margin-left:6px">${c.answered?'answered':'no answer'}</span>`:''}${c.followUpFrom?`<div class="m">follow-up from ${fdS(c.followUpFrom)}</div>`:''}${c.note?`<div class="m" style="margin-top:2px">${esc(c.note)}</div>`:''}</div><button class="gh" onclick="openCallOpt('${c.id}','${d}')">⋯</button><button class="dx" onclick="delC('${c.id}')">×</button></div>`).join(''):`<div class="empty">No calls.</div>`;
  const up=(S.unplanned&&S.unplanned[d])||[];
  document.getElementById('unplanned-list').innerHTML=up.length?up.map(u=>`<div class="hi"><div class="ck ${u.done?'done':''}" onclick="togU('${u.id}')">${u.done?'✓':''}</div><div class="hn ${u.done?'done':''}" style="flex:1">${esc(u.text)}</div><button class="dx" onclick="delU('${u.id}')">×</button></div>`).join(''):`<div class="empty">Nothing unplanned logged for this day.</div>`;
  const sp=S.ledger.filter(e=>e.date===d&&e.type==='expense').reduce((a,b)=>a+b.amount,0);
