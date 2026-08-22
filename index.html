@@ -161,9 +161,13 @@
   <div class="card" id="today-events"></div>
   <h2 class="st"><span class="n">02</span> Daily routine</h2>
   <div class="card" id="routine-list"></div>
-  <button class="ab" onclick="oM('m-routine')">+ Add recurring item</button>
+  <div style="display:flex;gap:6px">
+  <button class="ab" onclick="oM('m-routine')" style="flex:1">+ Add recurring item</button>
+  <button class="ab" onclick="addPrayers()" style="flex:1;border-color:rgba(201,161,94,.4);color:var(--gold)">☾ Add 5 daily prayers</button>
+  </div>
   <h2 class="st"><span class="n">03</span> Tasks</h2>
   <div class="qi"><input id="tk-in" placeholder="Add a task for today..." onkeydown="if(event.key==='Enter')addTask()"><button onclick="addTask()">+</button></div>
+  <div class="hi" style="padding:2px 3px 10px"><div class="ck" id="tk-rep-ck" onclick="toggleRepFlag()"></div><div class="hn" style="flex:1;font-size:11.5px;color:var(--dim)" onclick="toggleRepFlag()">Repeat this every day (adds it to your routine instead of just today)</div></div>
   <div class="card" id="tasks-list"></div>
   <h2 class="st"><span class="n">04</span> Calls</h2>
   <div class="qi"><input id="cl-in" placeholder="Who to call..." list="contacts" onkeydown="if(event.key==='Enter')addCall()"><datalist id="contacts"></datalist><button onclick="addCall()">+</button></div>
@@ -868,7 +872,23 @@ function delRoutine(id){S.routines=S.routines.filter(r=>r.id!==id);save();render
 function togR(id){const d=T();if(!S.routineLog[d])S.routineLog[d]=[];const l=S.routineLog[d];const i=l.indexOf(id);i>-1?l.splice(i,1):l.push(id);save();render();}
 function streak(id){let s=0,d=new Date();for(let g=0;g<400;g++){const k=d.toISOString().slice(0,10),r=S.routines.find(x=>x.id===id);if(r&&!rToday(r,k)){d.setDate(d.getDate()-1);continue;}if((S.routineLog[k]||[]).includes(id)){s++;d.setDate(d.getDate()-1);}else break;}return s;}
 function rate30(id,n){let due=0,hit=0;for(let i=0;i<n;i++){const d=new Date();d.setDate(d.getDate()-i);const k=d.toISOString().slice(0,10),r=S.routines.find(x=>x.id===id);if(r&&!rToday(r,k))continue;due++;if((S.routineLog[k]||[]).includes(id))hit++;}return due?Math.round(hit/due*100):0;}
-function addTask(){const el=document.getElementById('tk-in');const t=el.value.trim();if(!t)return;const d=T();if(!S.tasks[d])S.tasks[d]=[];S.tasks[d].push({id:uid('t'),text:t,done:false});el.value='';save();render();}
+let repFlag=false;
+function toggleRepFlag(){repFlag=!repFlag;document.getElementById('tk-rep-ck').classList.toggle('done',repFlag);document.getElementById('tk-rep-ck').textContent=repFlag?'✓':'';}
+function addTask(){const el=document.getElementById('tk-in');const t=el.value.trim();if(!t)return;
+ if(repFlag){
+  S.routines.push({id:uid('r'),name:t,cat:'Task',days:'daily'});
+  repFlag=false;const ck=document.getElementById('tk-rep-ck');if(ck){ck.classList.remove('done');ck.textContent='';}
+ }else{
+  const d=T();if(!S.tasks[d])S.tasks[d]=[];S.tasks[d].push({id:uid('t'),text:t,done:false});
+ }
+ el.value='';save();render();}
+const PRAYER_NAMES=['Fajr','Dhuhr','Asr','Maghrib','Isha'];
+function addPrayers(){
+ const have=new Set(S.routines.filter(r=>r.cat==='Prayers').map(r=>r.name));
+ let added=0;
+ PRAYER_NAMES.forEach(n=>{if(!have.has(n)){S.routines.push({id:uid('r'),name:n,cat:'Prayers',days:'daily'});added++;}});
+ save();render();
+ alert(added?added+' prayer'+(added>1?'s':'')+' added to your daily routine.':'The five prayers are already in your routine.');}
 function togT(id){const i=(S.tasks[T()]||[]).find(x=>x.id===id);if(i)i.done=!i.done;save();render();}
 function delT(id){S.tasks[T()]=(S.tasks[T()]||[]).filter(x=>x.id!==id);save();render();}
 function addCall(){const el=document.getElementById('cl-in');const n=el.value.trim();if(!n)return;const d=T();if(!S.calls[d])S.calls[d]=[];S.calls[d].push({id:uid('c'),name:n,done:false});el.value='';save();render();}
@@ -1475,6 +1495,25 @@ function rAch(){const {from,to}=periodRange(achP);
  if(inc>ex&&inc>0)medals+=`<span class="chip" style="border-color:rgba(124,148,115,.5);color:var(--sage)">↑ Saved ${M(inc-ex)}</span>`;
  if(zak>0)medals+=`<span class="chip" style="border-color:rgba(124,148,115,.5);color:var(--sage)">🤲 ${M(zak)} given</span>`;
  const bestR=S.routines.map(r=>({n:r.name,s:streak(r.id)})).sort((a,b)=>b.s-a.s)[0];
+ // task frequency analysis: group ad-hoc tasks by normalized text across the period
+ const taskFreq={};
+ days.forEach(d=>(S.tasks[d]||[]).forEach(t=>{
+  const key=t.text.trim().toLowerCase();
+  if(!key)return;
+  if(!taskFreq[key])taskFreq[key]={label:t.text.trim(),count:0,done:0};
+  taskFreq[key].count++;
+  if(t.done)taskFreq[key].done++;
+ }));
+ const routineFreq=S.routines.map(r=>{
+  let done=0,due=0;
+  days.forEach(d=>{if(rToday(r,d)){due++;if((S.routineLog[d]||[]).includes(r.id))done++;}});
+  return {label:r.name,cat:r.cat,count:due,done};
+ }).filter(r=>r.count>0);
+ const allFreq=[...Object.values(taskFreq).map(x=>({...x,type:'task'})),...routineFreq.map(x=>({...x,type:'routine'}))];
+ const byRepeat=[...allFreq].sort((a,b)=>b.count-a.count);
+ const byDone=[...allFreq].filter(x=>x.done>0).sort((a,b)=>b.done-a.done);
+ const byLeastDone=[...allFreq].filter(x=>x.count>=2).sort((a,b)=>a.done-b.done);
+ const mostRepeated=byRepeat[0],mostDone=byDone[0],leastDone=byLeastDone[0];
  document.getElementById('ach-out').innerHTML=`
  <div class="kg3">
  <div class="k"><div class="l">Score</div><div class="val g" style="font-size:18px">${avg}%</div><div class="sb">${label.toLowerCase()}</div></div>
@@ -1509,6 +1548,14 @@ function rAch(){const {from,to}=periodRange(achP);
  <div class="k"><div class="l">Trips done</div><div class="val g" style="font-size:17px">${trips.length}</div><div class="sb">${[...new Set(trips.map(t=>t.country))].length} countries</div></div>
  <div class="k"><div class="l">Notes written</div><div class="val" style="font-size:17px">${Object.keys(S.notes).filter(d=>d>=from&&d<=to).length}</div></div>
  </div>
+ <h2 class="st"><span class="n">·</span> Task &amp; routine frequency</h2>
+ <div class="kg3">
+ <div class="k"><div class="l">Most repeated</div><div class="val g" style="font-size:14px">${mostRepeated?esc(mostRepeated.label).slice(0,14):'—'}</div><div class="sb">${mostRepeated?mostRepeated.count+' times · '+mostRepeated.done+' done':'no data'}</div></div>
+ <div class="k"><div class="l">Most executed</div><div class="val s" style="font-size:14px">${mostDone?esc(mostDone.label).slice(0,14):'—'}</div><div class="sb">${mostDone?mostDone.done+' completions':'no data'}</div></div>
+ <div class="k"><div class="l">Least executed</div><div class="val ${leastDone?'w':''}" style="font-size:14px">${leastDone?esc(leastDone.label).slice(0,14):'—'}</div><div class="sb">${leastDone?leastDone.done+' of '+leastDone.count+' done':'no data'}</div></div>
+ </div>
+ ${byRepeat.length?`<div class="card"><div class="t">Top repeated items</div>${byRepeat.slice(0,8).map(x=>{const pct2=x.count?Math.round(x.done/x.count*100):0;
+ return `<div class="rb" style="margin-top:7px"><div style="flex:1"><div class="m" style="color:var(--text)">${esc(x.label)}${x.type==='routine'?' <span class=\"tag b\" style=\"margin-left:4px\">routine</span>':''}</div><div class="m">${x.count}x scheduled · ${x.done}x done · ${pct2}%</div></div></div>`;}).join('')}</div>`:`<div class="empty">No repeated tasks or routines yet in this period.</div>`}
  <h2 class="st"><span class="n">·</span> Score over the period</h2>
  <div class="card"><div class="sr" style="height:46px">${days.slice(-60).map(d=>{const x=dayScore(d);return `<div class="spk" style="height:${x===null?2:Math.max(3,x/100*46)}px;background:${x===null?'var(--line)':x>=80?'var(--sage)':x>=50?'var(--gold)':'var(--rust)'}"></div>`;}).join('')}</div>
  <div class="m" style="margin-top:6px">${scores.length} days logged · green ≥80%, gold ≥50%, red below</div></div>
