@@ -449,6 +449,34 @@
   <div id="ent-list"></div>
 </div>
 
+<!-- LISTS -->
+<div class="v" id="v-lists">
+  <div class="sn" id="sn-lists"></div>
+  <div class="kg3" id="list-kpis"></div>
+  <div class="card">
+    <div class="fr"><div><label style="margin-top:0">Item</label><input id="li-text" onkeydown="if(event.key==='Enter')addListItem()"></div><div><label style="margin-top:0">Target date</label><input type="date" id="li-target"></div></div>
+    <button class="p" onclick="addListItem()">Add to list</button>
+  </div>
+  <div id="lists-items"></div>
+  <button class="ab" onclick="oM('m-newlist')">+ Create new list</button>
+  <button class="ab" id="list-del-btn" onclick="delList(curList)" style="display:none;border-color:rgba(184,101,79,.4);color:var(--rust)">Delete this list</button>
+</div>
+
+<!-- GOALS 2 -->
+<div class="v" id="v-goals2">
+  <div class="sn" id="sn-goals2">
+   <button data-p="Weekly" class="active">Weekly</button>
+   <button data-p="Monthly">Monthly</button>
+   <button data-p="Yearly">Yearly</button>
+  </div>
+  <div class="kg3" id="goal-kpis"></div>
+  <div class="card">
+    <div class="fr"><div><label style="margin-top:0">Goal</label><input id="go2-text" onkeydown="if(event.key==='Enter')addGoal2()"></div><div><label style="margin-top:0">Target date</label><input type="date" id="go2-target"></div></div>
+    <button class="p" onclick="addGoal2()">Add goal</button>
+  </div>
+  <div id="goals2-items"></div>
+</div>
+
 <!-- ADVISOR -->
 <div class="v" id="v-adv">
   <button class="p" onclick="aiBrief()" id="btn-brief" style="margin-top:0">Today's briefing</button><div id="ai-brief"></div>
@@ -497,6 +525,8 @@
     <button class="tile" onclick="go('health')"><span class="ti">♥</span><span class="tt">Health</span><span class="ts" id="tile-health"></span></button>
     <button class="tile" onclick="go('horse')"><span class="ti">🐎</span><span class="tt">Horses</span><span class="ts" id="tile-horse"></span></button>
     <button class="tile" onclick="go('ent')"><span class="ti">◈</span><span class="tt">Entertainment</span><span class="ts" id="tile-ent"></span></button>
+    <button class="tile" onclick="go('lists')"><span class="ti">☑</span><span class="tt">Lists</span><span class="ts" id="tile-lists"></span></button>
+    <button class="tile" onclick="go('goals2')"><span class="ti">🎯</span><span class="tt">Goals</span><span class="ts" id="tile-goals2"></span></button>
     <button class="tile" onclick="go('adv')"><span class="ti">✦</span><span class="tt">Advisor</span><span class="ts">Claude analysis</span></button>
     <button class="tile" onclick="go('rem')"><span class="ti">⏰</span><span class="tt">Reminders</span><span class="ts" id="tile-rem"></span></button>
     <button class="tile" onclick="go('set')"><span class="ti">⚙</span><span class="tt">Settings</span><span class="ts">Currency, backup</span></button>
@@ -687,6 +717,20 @@
 
 <div class="mbk" id="m-img"><div class="mo"><button class="mc" onclick="cM('m-img')">×</button><h3>Receipt</h3><img id="img-view" class="rcpt"></div></div>
 
+<div class="mbk" id="m-newlist"><div class="mo"><button class="mc" onclick="cM('m-newlist')">×</button><h3>New list</h3>
+<label>Name</label><input id="nl-name" placeholder="e.g. Hardware store, Books to read">
+<label>Category</label><select id="nl-cat"><option>Shopping</option><option>Ideas</option><option>Other</option></select>
+<button class="p" onclick="addNewList()">Create</button></div></div>
+
+<div class="mbk" id="m-taskopt"><div class="mo"><button class="mc" onclick="cM('m-taskopt')">×</button><h3 id="to-title">Task</h3>
+<label style="margin-top:0">Estimated cost</label><input type="number" id="to-cost">
+<button class="sec" onclick="saveTaskCost()">Save cost</button>
+<label>Defer to another day</label><input type="date" id="to-defer">
+<button class="sec" onclick="deferTask()">Move task to that day</button>
+<label>Cancel with reason</label><input id="to-reason" placeholder="why this isn't happening">
+<button class="sec" onclick="cancelTask()" style="border-color:rgba(184,101,79,.4);color:var(--rust)">Cancel this task</button>
+<button class="sec" onclick="deleteTaskFull()" style="border-color:rgba(184,101,79,.4);color:var(--rust)">Delete permanently</button></div></div>
+
 <script>
 const KEY='basecamp:v8';
 const PAYN={cash:'Cash',card:'Card',bank:'Bank transfer',wallet:'Wallet',installment:'Installment'};
@@ -722,11 +766,15 @@ let S={cats:JSON.parse(JSON.stringify(DEF_CATS)),
  props:[{id:'p1',name:'Lotus apartment',type:'Owned — living in',val:0,notes:''},{id:'p2',name:'Kafr El Sheikh house',type:'Family home',val:0,notes:''}],
  car:{name:'BYD Seal 05',plate:'',odo:0,tank:0},fuel:[],service:[],fines:[],carDocs:[],
  subs:[],shopList:[],buyWish:[],ent:[],horses:[],
+ lists:[{id:'ls1',name:'Supermarket',cat:'Shopping'},{id:'ls2',name:'Personal shopping',cat:'Shopping'},{id:'ls3',name:'Gift ideas',cat:'Ideas'},{id:'ls4',name:'Reading list',cat:'Ideas'},{id:'ls5',name:'Follow up / ideas',cat:'Ideas'}],
+ listItems:[],goalsChk:[],
  assets:[],liabs:[],nwHistory:{},incomes:[],
  settings:{fx:{EGP:1,USD:48,EUR:52,SAR:12.8,AED:13.1},inflation:0,efMonths:3,goldPrice:0,hawl:'',apiKey:''},
  receipts:{}};
 let filter='All',pFilter='All',accFilter='All',calYM=null,calSel=null,achP='day',prevView='menu';
 let curDate=null;
+let curList=null,goalPeriod='Weekly';
+let taskActiveId=null,taskActiveDate=null;
 
 async function load(){try{const raw=localStorage.getItem(KEY);if(raw){const d=JSON.parse(raw);S=Object.assign(S,d);S.settings=Object.assign({fx:{EGP:1,USD:48,EUR:52,SAR:12.8,AED:13.1},inflation:0,efMonths:3,goldPrice:0,hawl:'',apiKey:''},d.settings||{});}}catch(e){console.error('load',e);}boot();}
 let _t;function save(){clearTimeout(_t);_t=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){console.error(e);alert('Storage is full. Export a backup, then delete some receipt photos.');}},250);}
@@ -755,19 +803,20 @@ function oM(id){document.getElementById(id).classList.add('active');}
 function cM(id){document.getElementById(id).classList.remove('active');}
 function viewImg(id){const s=S.receipts[id];if(!s)return;document.getElementById('img-view').src=s;oM('m-img');}
 
-const NAVN={today:'Today',cal:'Calendar',money:'Money',ach:'Achievements',menu:'Menu',bank:'Banks & Cards',wealth:'Wealth',home:'Home',car:'Car',travel:'Travel',health:'Health',horse:'Horses',ent:'Entertainment',adv:'Advisor',rem:'Reminders',set:'Settings'};
+const NAVN={today:'Today',cal:'Calendar',money:'Money',ach:'Achievements',menu:'Menu',bank:'Banks & Cards',wealth:'Wealth',home:'Home',car:'Car',travel:'Travel',health:'Health',horse:'Horses',ent:'Entertainment',adv:'Advisor',rem:'Reminders',set:'Settings',lists:'Lists',goals2:'Goals'};
 const NAVMAIN=['today','cal','money','ach','menu'];
 function go(v){document.querySelectorAll('main>.v').forEach(x=>x.classList.remove('active'));
  document.getElementById('v-'+v).classList.add('active');
  document.getElementById('hdr').textContent=NAVN[v]||v;
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.v===v));
  document.getElementById('backb').classList.toggle('on',!NAVMAIN.includes(v));
- if(v==='cal')rCal();if(v==='ach')rAch();
+ if(v==='cal')rCal();if(v==='ach')rAch();if(v==='lists')rLists();if(v==='goals2')rGoals2();
  window.scrollTo(0,0);}
 function goHub(){go('menu');}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.v));
 ['money','bank','wealth','home','car','travel','health'].forEach(g=>{const el=document.getElementById('sn-'+g);if(!el)return;el.onclick=e=>{const b=e.target.closest('button');if(!b)return;el.querySelectorAll('button').forEach(x=>x.classList.remove('active'));b.classList.add('active');document.querySelectorAll('#v-'+g+' .sv').forEach(v=>v.classList.remove('active'));document.getElementById(g+'-'+b.dataset.s).classList.add('active');window.scrollTo(0,0);};});
 document.getElementById('ach-seg').onclick=e=>{const b=e.target.closest('button');if(!b)return;document.querySelectorAll('#ach-seg button').forEach(x=>x.classList.remove('active'));b.classList.add('active');achP=b.dataset.p;rAch();};
+document.getElementById('sn-goals2').onclick=e=>{const b=e.target.closest('button');if(!b)return;goalPeriod=b.dataset.p;rGoals2();};
 
 /* ── photo ── */
 function compress(f){return new Promise(res=>{const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{
@@ -899,7 +948,7 @@ function addTask(){const el=document.getElementById('tk-in');const t=el.value.tr
   S.routines.push({id:uid('r'),name:t,cat:'Task',days:'daily'});
   repFlag=false;const ck=document.getElementById('tk-rep-ck');if(ck){ck.classList.remove('done');ck.textContent='';}
  }else{
-  const d=curDate;if(!S.tasks[d])S.tasks[d]=[];S.tasks[d].push({id:uid('t'),text:t,done:false,pri});
+  const d=curDate;if(!S.tasks[d])S.tasks[d]=[];S.tasks[d].push({id:uid('t'),text:t,done:false,pri,cost:0,status:'open',createdDate:d,doneDate:''});
  }
  el.value='';save();render();}
 const PRAYER_NAMES=['Fajr','Dhuhr','Asr','Maghrib','Isha'];
@@ -909,7 +958,7 @@ function addPrayers(){
  PRAYER_NAMES.forEach(n=>{if(!have.has(n)){S.routines.push({id:uid('r'),name:n,cat:'Prayers',days:'daily'});added++;}});
  save();render();
  alert(added?added+' prayer'+(added>1?'s':'')+' added to your daily routine.':'The five prayers are already in your routine.');}
-function togT(id){const i=(S.tasks[curDate]||[]).find(x=>x.id===id);if(i)i.done=!i.done;save();render();}
+function togT(id){const i=(S.tasks[curDate]||[]).find(x=>x.id===id);if(!i||i.status==='cancelled')return;i.done=!i.done;i.doneDate=i.done?T():'';save();render();}
 function delT(id){S.tasks[curDate]=(S.tasks[curDate]||[]).filter(x=>x.id!==id);save();render();}
 function addCall(){const el=document.getElementById('cl-in');const n=el.value.trim();if(!n)return;const d=curDate;if(!S.calls[d])S.calls[d]=[];S.calls[d].push({id:uid('c'),name:n,done:false,answered:null,note:''});el.value='';save();render();}
 function togC(id){const c=(S.calls[curDate]||[]).find(x=>x.id===id);if(!c)return;
@@ -1077,6 +1126,50 @@ function addEnt(){const w=document.getElementById('en-what').value.trim();if(!w)
  if(c)log(ty==='Eating out'||ty==='Cafe'?'Eating Out':'Entertainment',ty,w,c,'variable',T(),'EGP','cash',S.accounts[0]?S.accounts[0].id:'');
  ['en-what','en-cost','en-rate'].forEach(i=>document.getElementById(i).value='');save();render();}
 function delEnt(id){S.ent=S.ent.filter(x=>x.id!==id);save();render();}
+
+/* ── Lists ── */
+function addNewList(){const n=document.getElementById('nl-name').value.trim();if(!n)return;
+ S.lists.push({id:uid('ls'),name:n,cat:document.getElementById('nl-cat').value});
+ document.getElementById('nl-name').value='';save();cM('m-newlist');curList=S.lists[S.lists.length-1].id;render();}
+function selList(id){curList=id;render();}
+function addListItem(){const t=document.getElementById('li-text').value.trim();if(!t||!curList)return;
+ S.listItems.push({id:uid('li'),listId:curList,text:t,target:document.getElementById('li-target').value,done:false,note:'',added:T(),doneDate:''});
+ document.getElementById('li-text').value='';document.getElementById('li-target').value='';save();render();}
+function togListItem(id){const it=S.listItems.find(x=>x.id===id);if(!it)return;
+ if(!it.done){it.done=true;it.doneDate=T();const nt=prompt('Note (optional)','');if(nt)it.note=nt;}
+ else{it.done=false;it.doneDate='';}
+ save();render();}
+function delListItem(id){S.listItems=S.listItems.filter(x=>x.id!==id);save();render();}
+function delList(id){if(!confirm('Delete this list and all its items?'))return;S.lists=S.lists.filter(x=>x.id!==id);S.listItems=S.listItems.filter(x=>x.listId!==id);if(curList===id)curList=S.lists[0]?S.lists[0].id:null;save();render();}
+
+/* ── Goals checklist ── */
+function addGoal2(){const t=document.getElementById('go2-text').value.trim();if(!t)return;
+ S.goalsChk.push({id:uid('gk'),period:goalPeriod,text:t,target:document.getElementById('go2-target').value,done:false,note:'',added:T(),doneDate:''});
+ document.getElementById('go2-text').value='';document.getElementById('go2-target').value='';save();render();}
+function togGoal2(id){const g=S.goalsChk.find(x=>x.id===id);if(!g)return;
+ if(!g.done){g.done=true;g.doneDate=T();const nt=prompt('Note (optional)','');if(nt)g.note=nt;}
+ else{g.done=false;g.doneDate='';}
+ save();render();}
+function delGoal2(id){S.goalsChk=S.goalsChk.filter(x=>x.id!==id);save();render();}
+
+/* ── task lifecycle (cost, defer, cancel) ── */
+function openTaskOpt(id,date){taskActiveId=id;taskActiveDate=date;const t=(S.tasks[date]||[]).find(x=>x.id===id);if(!t)return;
+ document.getElementById('to-title').textContent=t.text;
+ document.getElementById('to-cost').value=t.cost||'';document.getElementById('to-defer').value='';document.getElementById('to-reason').value=t.cancelReason||'';
+ oM('m-taskopt');}
+function saveTaskCost(){const t=(S.tasks[taskActiveDate]||[]).find(x=>x.id===taskActiveId);if(!t)return;
+ t.cost=+document.getElementById('to-cost').value||0;save();render();cM('m-taskopt');}
+function deferTask(){const v=document.getElementById('to-defer').value;if(!v)return;
+ const list=S.tasks[taskActiveDate]||[];const t=list.find(x=>x.id===taskActiveId);if(!t)return;
+ S.tasks[taskActiveDate]=list.filter(x=>x.id!==taskActiveId);
+ if(!S.tasks[v])S.tasks[v]=[];
+ const orig=t.createdDate||taskActiveDate;
+ S.tasks[v].push(Object.assign({},t,{createdDate:orig,deferredFrom:taskActiveDate}));
+ save();render();cM('m-taskopt');}
+function cancelTask(){const reason=document.getElementById('to-reason').value.trim();
+ const t=(S.tasks[taskActiveDate]||[]).find(x=>x.id===taskActiveId);if(!t)return;
+ t.status='cancelled';t.cancelReason=reason;t.cancelDate=T();t.done=false;save();render();cM('m-taskopt');}
+function deleteTaskFull(){S.tasks[taskActiveDate]=(S.tasks[taskActiveDate]||[]).filter(x=>x.id!==taskActiveId);save();render();cM('m-taskopt');}
 function saveHealth(){const d=T();const g=i=>{const v=document.getElementById(i).value;return v===''?undefined:(isNaN(+v)?v:+v);};
  const h=Object.assign(S.health[d]||{},{weight:g('h-weight'),bf:g('h-bf'),waist:g('h-waist'),chest:g('h-chest'),arm:g('h-arm'),sys:g('h-sys'),dia:g('h-dia'),hr:g('h-hr'),sugar:g('h-sugar'),steps:g('h-steps'),sleep:g('h-sleep'),water:g('h-water'),energy:g('h-energy'),mood:g('h-mood'),sore:g('h-sore'),training:document.getElementById('h-train').value||undefined,cal:g('h-cal'),prot:g('h-prot'),note:document.getElementById('h-note').value||undefined});
  Object.keys(h).forEach(k=>h[k]===undefined&&delete h[k]);S.health[d]=h;
@@ -1151,7 +1244,7 @@ function stats(ym){const exp=expOf(ym),inc=incOf(ym);
  const safe=disp>0?Math.max(0,(disp-sv)/Math.max(1,D-dn+1)):(tb?Math.max(0,(tb-te)/Math.max(1,D-dn+1)):0);
  return {exp,inc,te,ti,D,dn,burn,proj:burn*D,fixed,variable:sv,totals:catTot(exp),tb,commit,disp,safe,base};}
 function dayScore(d){const rs=S.routines.filter(r=>rToday(r,d)),rd=(S.routineLog[d]||[]).length;
- const tk=S.tasks[d]||[],td=tk.filter(t=>t.done).length,cl=S.calls[d]||[],cd=cl.filter(c=>c.done).length;
+ const tk=(S.tasks[d]||[]).filter(t=>t.status!=='cancelled'),td=tk.filter(t=>t.done).length,cl=S.calls[d]||[],cd=cl.filter(c=>c.done).length;
  const ev=S.events.filter(e=>e.date===d),ed=ev.filter(e=>e.done).length;
  const up=(S.unplanned&&S.unplanned[d])||[],ud=up.filter(u=>u.done).length;
  const tot=rs.length+tk.length+cl.length+ev.length+up.length,done=Math.min(rd,rs.length)+td+cd+ed+ud;return tot?Math.round(done/tot*100):null;}
@@ -1202,7 +1295,33 @@ function render(){
  document.getElementById('clubs').innerHTML=[...new Set(S.horses.map(h=>h.club).filter(Boolean))].map(c=>`<option value="${esc(c)}">`).join('');
  rToday_();rAlerts();rMoney();rIncome();rRecv();rInst();rLedger();rBudgets();rCats();rStats();rWealth();rBank();
  rHome();rBills();rPantry();rMaint();rProps();rCar();rFuel();rService();rFines();
- rShop();rSubs();rBuyWish();rHorses();rEnt();rHealthForm();rHealthTrend();rMeds();rRems();rTravel();rSettings();rTiles();rCal();rAch();}
+ rShop();rSubs();rBuyWish();rHorses();rEnt();rHealthForm();rHealthTrend();rMeds();rRems();rTravel();rSettings();rTiles();rCal();rAch();rLists();rGoals2();}
+function rLists(){
+ if(!curList&&S.lists.length)curList=S.lists[0].id;
+ document.getElementById('sn-lists').innerHTML=S.lists.map(l=>`<button class="${l.id===curList?'active':''}" onclick="selList('${l.id}')">${esc(l.name)}</button>`).join('');
+ const items=S.listItems.filter(x=>x.listId===curList);
+ const done=items.filter(x=>x.done).length;
+ const curL=S.lists.find(x=>x.id===curList);
+ document.getElementById('list-kpis').innerHTML=`
+ <div class="k"><div class="l">This list</div><div class="val g" style="font-size:16px">${curL?esc(curL.name):'—'}</div><div class="sb">${curL?curL.cat:''}</div></div>
+ <div class="k"><div class="l">Done</div><div class="val s" style="font-size:16px">${done}</div><div class="sb">of ${items.length}</div></div>
+ <div class="k"><div class="l">Remaining</div><div class="val a" style="font-size:16px">${items.length-done}</div></div>`;
+ document.getElementById('lists-items').innerHTML=items.length?items.slice().sort((a,b)=>a.done-b.done).map(it=>{const late=it.target&&!it.done&&it.target<T();
+ return `<div class="hi"><div class="ck ${it.done?'done':''}" onclick="togListItem('${it.id}')">${it.done?'✓':''}</div><div class="hn ${it.done?'done':''}" style="flex:1">${esc(it.text)}${it.target?`<span class="tag ${late?'w':''}" style="margin-left:6px">${fd(it.target)}</span>`:''}${it.note?`<div class="m" style="margin-top:2px">${esc(it.note)}</div>`:''}${it.doneDate?`<div class="m">done ${fd(it.doneDate)}</div>`:''}</div><button class="dx" onclick="delListItem('${it.id}')">×</button></div>`;}).join(''):`<div class="empty">Nothing on this list yet.</div>`;
+ const dl=document.getElementById('list-del-btn');
+ if(dl)dl.style.display=S.lists.length>1?'block':'none';
+}
+function rGoals2(){
+ document.getElementById('sn-goals2').querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.dataset.p===goalPeriod));
+ const items=S.goalsChk.filter(x=>x.period===goalPeriod);
+ const done=items.filter(x=>x.done).length;
+ document.getElementById('goal-kpis').innerHTML=`
+ <div class="k"><div class="l">${goalPeriod}</div><div class="val g" style="font-size:16px">${done}/${items.length}</div><div class="sb">completed</div></div>
+ <div class="k"><div class="l">Remaining</div><div class="val a" style="font-size:16px">${items.length-done}</div></div>
+ <div class="k"><div class="l">Rate</div><div class="val s" style="font-size:16px">${items.length?Math.round(done/items.length*100):0}%</div></div>`;
+ document.getElementById('goals2-items').innerHTML=items.length?items.slice().sort((a,b)=>a.done-b.done).map(g=>{const late=g.target&&!g.done&&g.target<T();
+ return `<div class="hi"><div class="ck ${g.done?'done':''}" onclick="togGoal2('${g.id}')">${g.done?'✓':''}</div><div class="hn ${g.done?'done':''}" style="flex:1">${esc(g.text)}${g.target?`<span class="tag ${late?'w':''}" style="margin-left:6px">${fd(g.target)}</span>`:''}${g.note?`<div class="m" style="margin-top:2px">${esc(g.note)}</div>`:''}${g.doneDate?`<div class="m">done ${fd(g.doneDate)}</div>`:''}</div><button class="dx" onclick="delGoal2('${g.id}')">×</button></div>`;}).join(''):`<div class="empty">No ${goalPeriod.toLowerCase()} goals yet.</div>`;
+}
 function rTiles(){const s=stats(ymNow());
  document.getElementById('tile-bank').textContent=`${S.accounts.length} accounts · ${M(accTotal())}`;
  document.getElementById('tile-wealth').textContent=`Net ${M(netWorth())}`;
@@ -1214,7 +1333,9 @@ function rTiles(){const s=stats(ymNow());
  document.getElementById('tile-horse').textContent=`${S.horses.filter(h=>h.date.slice(0,7)===ymNow()).length} sessions this month`;
  document.getElementById('tile-ent').textContent=`${S.ent.filter(e=>e.date.slice(0,7)===ymNow()).length} outings`;
  document.getElementById('tile-rem').textContent=`${S.reminders.filter(r=>!r.done).length} active`;
- document.getElementById('tile-cal').textContent=`${S.events.filter(e=>!e.done&&e.date>=T()).length} upcoming`;}
+ document.getElementById('tile-cal').textContent=`${S.events.filter(e=>!e.done&&e.date>=T()).length} upcoming`;
+ document.getElementById('tile-lists').textContent=`${S.lists.length} lists · ${S.listItems.filter(x=>!x.done).length} open items`;
+ document.getElementById('tile-goals2').textContent=`${S.goalsChk.filter(x=>!x.done).length} open goals`;}
 function rToday_(){const d=curDate,done=S.routineLog[d]||[],rs=S.routines.filter(r=>rToday(r,d));
  const isToday=d===T();
  document.getElementById('today-date-title').textContent=isToday?'Today · '+fdL(d):fdL(d);
@@ -1231,13 +1352,17 @@ function rToday_(){const d=curDate,done=S.routineLog[d]||[],rs=S.routines.filter
  const PRI_LABEL={1:'Low',2:'',3:'Medium',4:'',5:'Urgent'};
  const tk=(S.tasks[d]||[]).slice().sort((a,b)=>(b.pri||3)-(a.pri||3));
  document.getElementById('tasks-list').innerHTML=tk.length?tk.map(t=>{const p=t.pri||3;
- return `<div class="hi"><div class="ck ${t.done?'done':''}" onclick="togT('${t.id}')">${t.done?'✓':''}</div><div class="hn ${t.done?'done':''}" style="flex:1">${esc(t.text)}<span class="tag ${p>=5?'w':p>=4?'a':p<=2?'':'b'}" style="margin-left:6px">P${p}${PRI_LABEL[p]?' '+PRI_LABEL[p]:''}</span></div><button class="dx" onclick="delT('${t.id}')">×</button></div>`;}).join(''):`<div class="empty">Nothing added.</div>`;
+ return `<div class="hi"><div class="ck ${t.done?'done':''}" onclick="togT('${t.id}')" style="${t.status==='cancelled'?'opacity:.4':''}">${t.done?'✓':''}</div><div class="hn ${t.done||t.status==='cancelled'?'done':''}" style="flex:1">${esc(t.text)}<span class="tag ${p>=5?'w':p>=4?'a':p<=2?'':'b'}" style="margin-left:6px">P${p}${PRI_LABEL[p]?' '+PRI_LABEL[p]:''}</span>${t.cost?`<span class="tag g" style="margin-left:4px">${M(t.cost)}</span>`:''}
+ ${t.status==='cancelled'?`<div class="m" style="color:var(--rust)">Cancelled${t.cancelReason?': '+esc(t.cancelReason):''}</div>`:''}
+ ${t.deferredFrom?`<div class="m">moved from ${fdS(t.deferredFrom)}</div>`:''}
+ ${t.done&&t.doneDate&&t.doneDate!==t.createdDate?`<div class="m">done ${fdS(t.doneDate)}</div>`:''}
+ </div><button class="gh" onclick="openTaskOpt('${t.id}','${d}')">⋯</button><button class="dx" onclick="delT('${t.id}')">×</button></div>`;}).join(''):`<div class="empty">Nothing added.</div>`;
  const cl=S.calls[d]||[];
  document.getElementById('calls-list').innerHTML=cl.length?cl.map(c=>`<div class="hi"><div class="ck ${c.done?'done':''}" onclick="togC('${c.id}')">${c.done?'✓':''}</div><div class="hn ${c.done?'done':''}" style="flex:1">${esc(c.name)}${c.done?` <span class="tag ${c.answered?'ok':'w'}" style="margin-left:6px">${c.answered?'answered':'no answer'}</span>`:''}${c.note?`<div class="m" style="margin-top:2px">${esc(c.note)}</div>`:''}</div><button class="dx" onclick="delC('${c.id}')">×</button></div>`).join(''):`<div class="empty">No calls.</div>`;
  const up=(S.unplanned&&S.unplanned[d])||[];
  document.getElementById('unplanned-list').innerHTML=up.length?up.map(u=>`<div class="hi"><div class="ck ${u.done?'done':''}" onclick="togU('${u.id}')">${u.done?'✓':''}</div><div class="hn ${u.done?'done':''}" style="flex:1">${esc(u.text)}</div><button class="dx" onclick="delU('${u.id}')">×</button></div>`).join(''):`<div class="empty">Nothing unplanned logged for this day.</div>`;
  const sp=S.ledger.filter(e=>e.date===d&&e.type==='expense').reduce((a,b)=>a+b.amount,0);
- const tot=rs.length+tk.length+cl.length+evs.length+up.length,dn=Math.min(done.length,rs.length)+tk.filter(t=>t.done).length+cl.filter(c=>c.done).length+evs.filter(e=>e.done).length+up.filter(u=>u.done).length;
+ const tot=rs.length+tk.filter(t=>t.status!=='cancelled').length+cl.length+evs.length+up.length,dn=Math.min(done.length,rs.length)+tk.filter(t=>t.done&&t.status!=='cancelled').length+cl.filter(c=>c.done).length+evs.filter(e=>e.done).length+up.filter(u=>u.done).length;
  document.getElementById('t-done').textContent=dn+'/'+tot;document.getElementById('t-spent').textContent=M(sp);
  const sc=dayScore(d);document.getElementById('t-score').textContent=sc===null?'—':sc+'%';
  const fq={};S.ledger.filter(e=>e.type==='expense').slice(0,150).forEach(e=>{const k=e.cat+'|'+(e.sub||'');fq[k]=(fq[k]||0)+1;});
