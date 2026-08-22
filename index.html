@@ -151,10 +151,17 @@
 
 <!-- TODAY -->
 <div class="v active" id="v-today">
+  <div class="calnav" style="margin-bottom:2px">
+   <button onclick="dayMove(-1)">‹</button>
+   <div class="mo" id="today-date-title" style="font-size:14px;cursor:pointer" onclick="pickDate()"></div>
+   <button onclick="dayMove(1)">›</button>
+  </div>
+  <input type="date" id="today-date-picker" style="display:none" onchange="setCurDate(this.value)">
+  <div id="today-not-real" style="display:none;margin-bottom:8px"><button class="sec" onclick="jumpToday()" style="margin-top:0">Jump back to today</button></div>
   <div id="alerts"></div>
   <div class="kg3">
-    <div class="k"><div class="l">Done</div><div class="val s" id="t-done">—</div><div class="sb">today</div></div>
-    <div class="k"><div class="l">Spent</div><div class="val rr" id="t-spent">—</div><div class="sb">today</div></div>
+    <div class="k"><div class="l">Done</div><div class="val s" id="t-done">—</div><div class="sb" id="t-done-sb">today</div></div>
+    <div class="k"><div class="l">Spent</div><div class="val rr" id="t-spent">—</div><div class="sb" id="t-spent-sb">today</div></div>
     <div class="k"><div class="l">Score</div><div class="val g" id="t-score">—</div><div class="sb">productivity</div></div>
   </div>
   <h2 class="st"><span class="n">01</span> Today's events</h2>
@@ -166,9 +173,14 @@
   <button class="ab" onclick="addPrayers()" style="flex:1;border-color:rgba(201,161,94,.4);color:var(--gold)">☾ Add 5 daily prayers</button>
   </div>
   <h2 class="st"><span class="n">03</span> Tasks</h2>
-  <div class="qi"><input id="tk-in" placeholder="Add a task for today..." onkeydown="if(event.key==='Enter')addTask()"><button onclick="addTask()">+</button></div>
+  <div class="qi"><input id="tk-in" placeholder="Add a task..." onkeydown="if(event.key==='Enter')addTask()"><button onclick="addTask()">+</button></div>
+  <div class="fr" style="margin-bottom:8px"><div style="flex:0 0 auto"><label style="margin-top:0">Priority</label><select id="tk-pri"><option value="1">1 — Low</option><option value="2">2</option><option value="3" selected>3 — Medium</option><option value="4">4</option><option value="5">5 — Urgent</option></select></div></div>
   <div class="hi" style="padding:2px 3px 10px"><div class="ck" id="tk-rep-ck" onclick="toggleRepFlag()"></div><div class="hn" style="flex:1;font-size:11.5px;color:var(--dim)" onclick="toggleRepFlag()">Repeat this every day (adds it to your routine instead of just today)</div></div>
   <div class="card" id="tasks-list"></div>
+  <h2 class="st"><span class="n">·</span> Unplanned</h2>
+  <div class="card m" style="font-size:11px;color:var(--dim)">Things that happened today but weren't on the plan — still counted in your output.</div>
+  <div class="qi"><input id="up-in" placeholder="Unplanned task or note..." onkeydown="if(event.key==='Enter')addUnplanned()"><button onclick="addUnplanned()">+</button></div>
+  <div class="card" id="unplanned-list"></div>
   <h2 class="st"><span class="n">04</span> Calls</h2>
   <div class="qi"><input id="cl-in" placeholder="Who to call..." list="contacts" onkeydown="if(event.key==='Enter')addCall()"><datalist id="contacts"></datalist><button onclick="addCall()">+</button></div>
   <div class="card" id="calls-list"></div>
@@ -703,7 +715,7 @@ const TIPS={'Home':'Split fixed bills from repairs and furnishing. Bills are a f
 
 let S={cats:JSON.parse(JSON.stringify(DEF_CATS)),
  routines:[{id:'r1',name:'Training session',cat:'Training',days:'daily'},{id:'r2',name:'Creatine + citrulline',cat:'Nutrition',days:'daily'},{id:'r3',name:'Fasting window',cat:'Nutrition',days:'daily'},{id:'r4',name:'Study block',cat:'Learning',days:'daily'},{id:'r5',name:'Content work',cat:'Content',days:'weekdays'}],
- routineLog:{},tasks:{},calls:{},ledger:[],health:{},notes:{},budgets:{},med:[],reminders:[],contacts:[],
+ routineLog:{},tasks:{},calls:{},unplanned:{},ledger:[],health:{},notes:{},budgets:{},med:[],reminders:[],contacts:[],
  events:[],accounts:[{id:'acc_cash',bank:'—',name:'Cash in hand',type:'Cash in hand',cur:'EGP',bal:0,num:'',notes:''}],cards:[],receivables:[],zItems:[],
  trips:[],visas:[],visaApps:[],docs:[],wishlist:[],
  installments:[],bills:[],pantry:[],maint:[],
@@ -714,6 +726,7 @@ let S={cats:JSON.parse(JSON.stringify(DEF_CATS)),
  settings:{fx:{EGP:1,USD:48,EUR:52,SAR:12.8,AED:13.1},inflation:0,efMonths:3,goldPrice:0,hawl:'',apiKey:''},
  receipts:{}};
 let filter='All',pFilter='All',accFilter='All',calYM=null,calSel=null,achP='day',prevView='menu';
+let curDate=null;
 
 async function load(){try{const raw=localStorage.getItem(KEY);if(raw){const d=JSON.parse(raw);S=Object.assign(S,d);S.settings=Object.assign({fx:{EGP:1,USD:48,EUR:52,SAR:12.8,AED:13.1},inflation:0,efMonths:3,goldPrice:0,hawl:'',apiKey:''},d.settings||{});}}catch(e){console.error('load',e);}boot();}
 let _t;function save(){clearTimeout(_t);_t=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){console.error(e);alert('Storage is full. Export a backup, then delete some receipt photos.');}},250);}
@@ -729,6 +742,12 @@ const expCats=()=>S.cats.filter(c=>c.type==='expense');
 const incCats=()=>S.cats.filter(c=>c.type==='income');
 const catBy=n=>S.cats.find(c=>c.name===n);
 const dUntil=d=>Math.ceil((new Date(d+'T00:00:00')-new Date(T()+'T00:00:00'))/864e5);
+function dayMove(n){const d=new Date(curDate+'T00:00:00');d.setDate(d.getDate()+n);curDate=d.toISOString().slice(0,10);render();}
+function pickDate(){const el=document.getElementById('today-date-picker');el.value=curDate;el.style.display='block';el.focus();try{el.showPicker&&el.showPicker();}catch(e){}}
+function setCurDate(v){if(!v)return;curDate=v;document.getElementById('today-date-picker').style.display='none';render();}
+function jumpToday(){curDate=T();render();}
+function editDay(d){curDate=d;go('today');rToday_();}
+
 const fx=c=>S.settings.fx[c]||1;
 function last(n,fn){const o=[];for(let i=n-1;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);o.push(fn(d.toISOString().slice(0,10)));}return o;}
 function lastMonths(n){const o=[],d=new Date();for(let i=n-1;i>=0;i--){const x=new Date(d.getFullYear(),d.getMonth()-i,1);o.push(x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0'));}return o;}
@@ -826,7 +845,7 @@ function rCal(){if(!calYM)calYM=ymNow();if(!calSel)calSel=T();
  S.installments.filter(i=>i.next===calSel).forEach(i=>d+=`<div class="hi"><div class="ck" style="border-color:var(--rust)"></div><div style="flex:1"><div class="hn">${esc(i.item)}</div><div class="m">installment ${M(i.monthly)} · ${esc(i.prov)}</div></div></div>`);
  S.incomes.filter(i=>i.date===calSel&&!i.got).forEach(i=>d+=`<div class="hi"><div class="ck" style="border-color:var(--sage)"></div><div style="flex:1"><div class="hn">${esc(i.src)}</div><div class="m">income expected ${i.amt.toLocaleString()} ${i.cur}</div></div></div>`);
  S.trips.filter(t=>t.from&&t.to&&calSel>=t.from&&calSel<=t.to).forEach(t=>d+=`<div class="hi"><div class="ck" style="border-color:var(--sage)"></div><div style="flex:1"><div class="hn">✈ ${esc(t.dest)}</div><div class="m">trip</div></div></div>`);
- document.getElementById('cal-day').innerHTML=d?`<div class="card">${d}</div>`:`<div class="empty">Nothing on this day.</div>`;
+ document.getElementById('cal-day').innerHTML=`<button class="ab" onclick="editDay('${calSel}')" style="margin-bottom:9px;border-color:rgba(201,161,94,.4);color:var(--gold)">✎ Edit tasks, calls &amp; routine for this day</button>`+(d?`<div class="card">${d}</div>`:`<div class="empty">Nothing on this day.</div>`);
  const up=S.events.filter(e=>!e.done&&e.date>T()).sort((a,b)=>a.date<b.date?-1:1).slice(0,12);
  document.getElementById('cal-upcoming').innerHTML=up.length?up.map(e=>`<div class="card"><div class="rb"><div><div class="t">${e.type==='event'?'◆ ':'○ '}${esc(e.title)}</div><div class="m">${fdS(e.date)} in ${dUntil(e.date)}d${e.time?' · '+e.time:''} · ${esc(e.cat)}</div></div><button class="dx" onclick="delEv('${e.id}')">×</button></div></div>`).join(''):`<div class="empty">Nothing scheduled ahead.</div>`;}
 
@@ -869,17 +888,18 @@ function delZItem(id){S.zItems=S.zItems.filter(x=>x.id!==id);save();render();}
 function rToday(r,d){const dow=new Date((d||T())+'T00:00:00').getDay();return r.days==='weekdays'?(dow>=0&&dow<=4):true;}
 function addRoutine(){const n=document.getElementById('r-name').value.trim();if(!n)return;S.routines.push({id:uid('r'),name:n,cat:document.getElementById('r-cat').value||'Other',days:document.getElementById('r-days').value});['r-name','r-cat'].forEach(i=>document.getElementById(i).value='');save();cM('m-routine');render();}
 function delRoutine(id){S.routines=S.routines.filter(r=>r.id!==id);save();render();}
-function togR(id){const d=T();if(!S.routineLog[d])S.routineLog[d]=[];const l=S.routineLog[d];const i=l.indexOf(id);i>-1?l.splice(i,1):l.push(id);save();render();}
+function togR(id){const d=curDate;if(!S.routineLog[d])S.routineLog[d]=[];const l=S.routineLog[d];const i=l.indexOf(id);i>-1?l.splice(i,1):l.push(id);save();render();}
 function streak(id){let s=0,d=new Date();for(let g=0;g<400;g++){const k=d.toISOString().slice(0,10),r=S.routines.find(x=>x.id===id);if(r&&!rToday(r,k)){d.setDate(d.getDate()-1);continue;}if((S.routineLog[k]||[]).includes(id)){s++;d.setDate(d.getDate()-1);}else break;}return s;}
 function rate30(id,n){let due=0,hit=0;for(let i=0;i<n;i++){const d=new Date();d.setDate(d.getDate()-i);const k=d.toISOString().slice(0,10),r=S.routines.find(x=>x.id===id);if(r&&!rToday(r,k))continue;due++;if((S.routineLog[k]||[]).includes(id))hit++;}return due?Math.round(hit/due*100):0;}
 let repFlag=false;
 function toggleRepFlag(){repFlag=!repFlag;document.getElementById('tk-rep-ck').classList.toggle('done',repFlag);document.getElementById('tk-rep-ck').textContent=repFlag?'✓':'';}
 function addTask(){const el=document.getElementById('tk-in');const t=el.value.trim();if(!t)return;
+ const pri=+((document.getElementById('tk-pri')||{}).value)||3;
  if(repFlag){
   S.routines.push({id:uid('r'),name:t,cat:'Task',days:'daily'});
   repFlag=false;const ck=document.getElementById('tk-rep-ck');if(ck){ck.classList.remove('done');ck.textContent='';}
  }else{
-  const d=T();if(!S.tasks[d])S.tasks[d]=[];S.tasks[d].push({id:uid('t'),text:t,done:false});
+  const d=curDate;if(!S.tasks[d])S.tasks[d]=[];S.tasks[d].push({id:uid('t'),text:t,done:false,pri});
  }
  el.value='';save();render();}
 const PRAYER_NAMES=['Fajr','Dhuhr','Asr','Maghrib','Isha'];
@@ -889,23 +909,38 @@ function addPrayers(){
  PRAYER_NAMES.forEach(n=>{if(!have.has(n)){S.routines.push({id:uid('r'),name:n,cat:'Prayers',days:'daily'});added++;}});
  save();render();
  alert(added?added+' prayer'+(added>1?'s':'')+' added to your daily routine.':'The five prayers are already in your routine.');}
-function togT(id){const i=(S.tasks[T()]||[]).find(x=>x.id===id);if(i)i.done=!i.done;save();render();}
-function delT(id){S.tasks[T()]=(S.tasks[T()]||[]).filter(x=>x.id!==id);save();render();}
-function addCall(){const el=document.getElementById('cl-in');const n=el.value.trim();if(!n)return;const d=T();if(!S.calls[d])S.calls[d]=[];S.calls[d].push({id:uid('c'),name:n,done:false});el.value='';save();render();}
-function togC(id){const c=(S.calls[T()]||[]).find(x=>x.id===id);if(c){c.done=!c.done;if(c.done&&!S.contacts.includes(c.name))S.contacts.push(c.name);}save();render();}
-function delC(id){S.calls[T()]=(S.calls[T()]||[]).filter(x=>x.id!==id);save();render();}
-function saveNote(){const t=document.getElementById('note-in').value.trim();if(!t)return;S.notes[T()]=(S.notes[T()]?S.notes[T()]+'\n':'')+t;document.getElementById('note-in').value='';save();alert('Saved.');}
+function togT(id){const i=(S.tasks[curDate]||[]).find(x=>x.id===id);if(i)i.done=!i.done;save();render();}
+function delT(id){S.tasks[curDate]=(S.tasks[curDate]||[]).filter(x=>x.id!==id);save();render();}
+function addCall(){const el=document.getElementById('cl-in');const n=el.value.trim();if(!n)return;const d=curDate;if(!S.calls[d])S.calls[d]=[];S.calls[d].push({id:uid('c'),name:n,done:false,answered:null,note:''});el.value='';save();render();}
+function togC(id){const c=(S.calls[curDate]||[]).find(x=>x.id===id);if(!c)return;
+ if(!c.done){
+  c.done=true;
+  const ans=confirm('Did they answer? OK = yes, Cancel = no');
+  c.answered=ans;
+  const nt=prompt('Note on this call (optional)','');
+  if(nt)c.note=nt;
+  if(!S.contacts.includes(c.name))S.contacts.push(c.name);
+ }else{c.done=false;}
+ save();render();}
+function delC(id){S.calls[curDate]=(S.calls[curDate]||[]).filter(x=>x.id!==id);save();render();}
+function addUnplanned(){const el=document.getElementById('up-in');const t=el.value.trim();if(!t)return;
+ const d=curDate;if(!S.unplanned)S.unplanned={};if(!S.unplanned[d])S.unplanned[d]=[];
+ S.unplanned[d].push({id:uid('u'),text:t,done:true,pri:3});
+ el.value='';save();render();}
+function togU(id){const l=(S.unplanned&&S.unplanned[curDate])||[];const i=l.find(x=>x.id===id);if(i)i.done=!i.done;save();render();}
+function delU(id){if(!S.unplanned)return;S.unplanned[curDate]=(S.unplanned[curDate]||[]).filter(x=>x.id!==id);save();render();}
+function saveNote(){const t=document.getElementById('note-in').value.trim();if(!t)return;S.notes[curDate]=(S.notes[curDate]?S.notes[curDate]+'\n':'')+t;document.getElementById('note-in').value='';save();alert('Saved.');}
 
 /* ── money ── */
 function fillCats(){const t=document.getElementById('l-type').value;document.getElementById('l-cat').innerHTML=S.cats.filter(c=>c.type===t).map(c=>`<option>${esc(c.name)}</option>`).join('');fillSubs();}
 function fillSubs(){const c=catBy(document.getElementById('l-cat').value);document.getElementById('l-sub').innerHTML='<option value="">—</option>'+((c&&c.subs)||[]).map(s=>`<option>${esc(s)}</option>`).join('');}
 function qSubs(){const c=catBy(document.getElementById('q-cat').value);document.getElementById('q-sub').innerHTML='<option value="">—</option>'+((c&&c.subs)||[]).map(s=>`<option>${esc(s)}</option>`).join('');}
 async function qSpend(){const a=+document.getElementById('q-amt').value;if(!a)return;
- const id=log(document.getElementById('q-cat').value,document.getElementById('q-sub').value,document.getElementById('q-desc').value||document.getElementById('q-sub').value||document.getElementById('q-cat').value,a,'variable',T(),document.getElementById('q-cur').value,document.getElementById('q-pay').value,document.getElementById('q-src').value);
+ const id=log(document.getElementById('q-cat').value,document.getElementById('q-sub').value,document.getElementById('q-desc').value||document.getElementById('q-sub').value||document.getElementById('q-cat').value,a,'variable',curDate,document.getElementById('q-cur').value,document.getElementById('q-pay').value,document.getElementById('q-src').value);
  await attach('q-photo',id);document.getElementById('q-amt').value='';document.getElementById('q-desc').value='';save();render();}
 function quickAdd(c,s){const a=prompt(`${c}${s?' › '+s:''} — amount E£`);if(!a||isNaN(+a))return;
  const acc=S.accounts.find(x=>x.type==='Cash in hand')||S.accounts[0];
- log(c,s,s||c,+a,'variable',T(),'EGP','cash',acc?acc.id:'');save();render();}
+ log(c,s,s||c,+a,'variable',curDate,'EGP','cash',acc?acc.id:'');save();render();}
 async function addLedger(){const a=+document.getElementById('l-amt').value;if(!a)return;
  const cur=document.getElementById('l-cur').value,id=uid('lg'),ty=document.getElementById('l-type').value;
  const pay=document.getElementById('l-pay').value,src=document.getElementById('l-src').value,eg=a*fx(cur);
@@ -1118,7 +1153,8 @@ function stats(ym){const exp=expOf(ym),inc=incOf(ym);
 function dayScore(d){const rs=S.routines.filter(r=>rToday(r,d)),rd=(S.routineLog[d]||[]).length;
  const tk=S.tasks[d]||[],td=tk.filter(t=>t.done).length,cl=S.calls[d]||[],cd=cl.filter(c=>c.done).length;
  const ev=S.events.filter(e=>e.date===d),ed=ev.filter(e=>e.done).length;
- const tot=rs.length+tk.length+cl.length+ev.length,done=Math.min(rd,rs.length)+td+cd+ed;return tot?Math.round(done/tot*100):null;}
+ const up=(S.unplanned&&S.unplanned[d])||[],ud=up.filter(u=>u.done).length;
+ const tot=rs.length+tk.length+cl.length+ev.length+up.length,done=Math.min(rd,rs.length)+td+cd+ed+ud;return tot?Math.round(done/tot*100):null;}
 function kmPerL(){const f=S.fuel.filter(x=>x.odo>0&&x.lit>0).slice().sort((a,b)=>a.odo-b.odo);
  if(f.length<2)return null;const km=f[f.length-1].odo-f[0].odo,l=f.slice(1).reduce((a,b)=>a+b.lit,0);return l?km/l:null;}
 function carCosts(){const fu=S.fuel.reduce((a,b)=>a+b.cost,0),sv=S.service.reduce((a,b)=>a+b.cost,0),fi=S.fines.filter(f=>f.paid).reduce((a,b)=>a+b.amt,0);
@@ -1149,7 +1185,7 @@ function boot(){['l-date','rm-date','fl-date','sv-date','mt-date','fn-date','hr-
  document.getElementById('ef-months').value=S.settings.efMonths||3;
  document.getElementById('zk-gold').value=S.settings.goldPrice||'';
  document.getElementById('zk-date').value=S.settings.hawl||'';
- calYM=ymNow();calSel=T();render();}
+ calYM=ymNow();calSel=T();curDate=T();render();}
 function render(){
  document.getElementById('dl').textContent=new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
  fillCats();
@@ -1179,20 +1215,29 @@ function rTiles(){const s=stats(ymNow());
  document.getElementById('tile-ent').textContent=`${S.ent.filter(e=>e.date.slice(0,7)===ymNow()).length} outings`;
  document.getElementById('tile-rem').textContent=`${S.reminders.filter(r=>!r.done).length} active`;
  document.getElementById('tile-cal').textContent=`${S.events.filter(e=>!e.done&&e.date>=T()).length} upcoming`;}
-function rToday_(){const d=T(),done=S.routineLog[d]||[],rs=S.routines.filter(r=>rToday(r,d));
+function rToday_(){const d=curDate,done=S.routineLog[d]||[],rs=S.routines.filter(r=>rToday(r,d));
+ const isToday=d===T();
+ document.getElementById('today-date-title').textContent=isToday?'Today · '+fdL(d):fdL(d);
+ document.getElementById('today-not-real').style.display=isToday?'none':'block';
+ document.getElementById('t-done-sb').textContent=isToday?'today':fdS(d);
+ document.getElementById('t-spent-sb').textContent=isToday?'today':fdS(d);
  const evs=S.events.filter(e=>e.date===d).sort((a,b)=>(a.time||'')<(b.time||'')?-1:1);
- const overdue=S.events.filter(e=>!e.done&&e.date<d);
+ const overdue=isToday?S.events.filter(e=>!e.done&&e.date<d):[];
  document.getElementById('today-events').innerHTML=(evs.length||overdue.length)?
   overdue.map(e=>`<div class="hi"><div class="ck ${e.done?'done':''}" style="border-color:var(--rust)" onclick="togEv('${e.id}')"></div><div style="flex:1"><div class="hn">${esc(e.title)}</div><div class="m" style="color:var(--rust)">overdue from ${fdS(e.date)}</div></div><button class="dx" onclick="delEv('${e.id}')">×</button></div>`).join('')+
   evs.map(e=>`<div class="hi"><div class="ck ${e.done?'done':''}" onclick="togEv('${e.id}')">${e.done?'✓':''}</div><div style="flex:1"><div class="hn ${e.done?'done':''}">${e.type==='event'?'◆ ':''}${esc(e.title)}</div><div class="m">${e.time?e.time+' · ':''}${esc(e.cat)}${e.cost?' · '+M(e.cost):''}${e.notes?' · '+esc(e.notes):''}</div></div><button class="dx" onclick="delEv('${e.id}')">×</button></div>`).join('')
   :`<div class="empty">Nothing scheduled. Add from the Calendar.</div>`;
- document.getElementById('routine-list').innerHTML=rs.length?rs.map(r=>`<div class="hi"><div class="ck ${done.includes(r.id)?'done':''}" onclick="togR('${r.id}')">${done.includes(r.id)?'✓':''}</div><div style="flex:1"><div class="hn ${done.includes(r.id)?'done':''}">${esc(r.name)}</div><div class="m">${esc(r.cat)} · ${streak(r.id)}d</div></div><button class="dx" onclick="delRoutine('${r.id}')">×</button></div>`).join(''):`<div class="empty">Nothing recurring today.</div>`;
- const tk=S.tasks[d]||[];
- document.getElementById('tasks-list').innerHTML=tk.length?tk.map(t=>`<div class="hi"><div class="ck ${t.done?'done':''}" onclick="togT('${t.id}')">${t.done?'✓':''}</div><div class="hn ${t.done?'done':''}" style="flex:1">${esc(t.text)}</div><button class="dx" onclick="delT('${t.id}')">×</button></div>`).join(''):`<div class="empty">Nothing added.</div>`;
+ document.getElementById('routine-list').innerHTML=rs.length?rs.map(r=>`<div class="hi"><div class="ck ${done.includes(r.id)?'done':''}" onclick="togR('${r.id}')">${done.includes(r.id)?'✓':''}</div><div style="flex:1"><div class="hn ${done.includes(r.id)?'done':''}">${esc(r.name)}</div><div class="m">${esc(r.cat)} · ${streak(r.id)}d</div></div><button class="dx" onclick="delRoutine('${r.id}')">×</button></div>`).join(''):`<div class="empty">Nothing recurring on this day.</div>`;
+ const PRI_LABEL={1:'Low',2:'',3:'Medium',4:'',5:'Urgent'};
+ const tk=(S.tasks[d]||[]).slice().sort((a,b)=>(b.pri||3)-(a.pri||3));
+ document.getElementById('tasks-list').innerHTML=tk.length?tk.map(t=>{const p=t.pri||3;
+ return `<div class="hi"><div class="ck ${t.done?'done':''}" onclick="togT('${t.id}')">${t.done?'✓':''}</div><div class="hn ${t.done?'done':''}" style="flex:1">${esc(t.text)}<span class="tag ${p>=5?'w':p>=4?'a':p<=2?'':'b'}" style="margin-left:6px">P${p}${PRI_LABEL[p]?' '+PRI_LABEL[p]:''}</span></div><button class="dx" onclick="delT('${t.id}')">×</button></div>`;}).join(''):`<div class="empty">Nothing added.</div>`;
  const cl=S.calls[d]||[];
- document.getElementById('calls-list').innerHTML=cl.length?cl.map(c=>`<div class="hi"><div class="ck ${c.done?'done':''}" onclick="togC('${c.id}')">${c.done?'✓':''}</div><div class="hn ${c.done?'done':''}" style="flex:1">${esc(c.name)}</div><button class="dx" onclick="delC('${c.id}')">×</button></div>`).join(''):`<div class="empty">No calls.</div>`;
+ document.getElementById('calls-list').innerHTML=cl.length?cl.map(c=>`<div class="hi"><div class="ck ${c.done?'done':''}" onclick="togC('${c.id}')">${c.done?'✓':''}</div><div class="hn ${c.done?'done':''}" style="flex:1">${esc(c.name)}${c.done?` <span class="tag ${c.answered?'ok':'w'}" style="margin-left:6px">${c.answered?'answered':'no answer'}</span>`:''}${c.note?`<div class="m" style="margin-top:2px">${esc(c.note)}</div>`:''}</div><button class="dx" onclick="delC('${c.id}')">×</button></div>`).join(''):`<div class="empty">No calls.</div>`;
+ const up=(S.unplanned&&S.unplanned[d])||[];
+ document.getElementById('unplanned-list').innerHTML=up.length?up.map(u=>`<div class="hi"><div class="ck ${u.done?'done':''}" onclick="togU('${u.id}')">${u.done?'✓':''}</div><div class="hn ${u.done?'done':''}" style="flex:1">${esc(u.text)}</div><button class="dx" onclick="delU('${u.id}')">×</button></div>`).join(''):`<div class="empty">Nothing unplanned logged for this day.</div>`;
  const sp=S.ledger.filter(e=>e.date===d&&e.type==='expense').reduce((a,b)=>a+b.amount,0);
- const tot=rs.length+tk.length+cl.length+evs.length,dn=Math.min(done.length,rs.length)+tk.filter(t=>t.done).length+cl.filter(c=>c.done).length+evs.filter(e=>e.done).length;
+ const tot=rs.length+tk.length+cl.length+evs.length+up.length,dn=Math.min(done.length,rs.length)+tk.filter(t=>t.done).length+cl.filter(c=>c.done).length+evs.filter(e=>e.done).length+up.filter(u=>u.done).length;
  document.getElementById('t-done').textContent=dn+'/'+tot;document.getElementById('t-spent').textContent=M(sp);
  const sc=dayScore(d);document.getElementById('t-score').textContent=sc===null?'—':sc+'%';
  const fq={};S.ledger.filter(e=>e.type==='expense').slice(0,150).forEach(e=>{const k=e.cat+'|'+(e.sub||'');fq[k]=(fq[k]||0)+1;});
@@ -1495,25 +1540,41 @@ function rAch(){const {from,to}=periodRange(achP);
  if(inc>ex&&inc>0)medals+=`<span class="chip" style="border-color:rgba(124,148,115,.5);color:var(--sage)">↑ Saved ${M(inc-ex)}</span>`;
  if(zak>0)medals+=`<span class="chip" style="border-color:rgba(124,148,115,.5);color:var(--sage)">🤲 ${M(zak)} given</span>`;
  const bestR=S.routines.map(r=>({n:r.name,s:streak(r.id)})).sort((a,b)=>b.s-a.s)[0];
- // task frequency analysis: group ad-hoc tasks by normalized text across the period
+ // task frequency analysis: every individual task + unplanned item, grouped by normalized text, across ALL history (not just the selected period) so the >10 threshold is meaningful
+ const allDates=new Set([...Object.keys(S.tasks),...Object.keys(S.unplanned||{})]);
  const taskFreq={};
- days.forEach(d=>(S.tasks[d]||[]).forEach(t=>{
-  const key=t.text.trim().toLowerCase();
-  if(!key)return;
-  if(!taskFreq[key])taskFreq[key]={label:t.text.trim(),count:0,done:0};
-  taskFreq[key].count++;
-  if(t.done)taskFreq[key].done++;
- }));
+ allDates.forEach(d=>{
+  (S.tasks[d]||[]).forEach(t=>{
+   const key=t.text.trim().toLowerCase();if(!key)return;
+   if(!taskFreq[key])taskFreq[key]={label:t.text.trim(),count:0,done:0};
+   taskFreq[key].count++;if(t.done)taskFreq[key].done++;
+  });
+  ((S.unplanned||{})[d]||[]).forEach(t=>{
+   const key=t.text.trim().toLowerCase();if(!key)return;
+   if(!taskFreq[key])taskFreq[key]={label:t.text.trim(),count:0,done:0};
+   taskFreq[key].count++;if(t.done)taskFreq[key].done++;
+  });
+ });
  const routineFreq=S.routines.map(r=>{
   let done=0,due=0;
   days.forEach(d=>{if(rToday(r,d)){due++;if((S.routineLog[d]||[]).includes(r.id))done++;}});
   return {label:r.name,cat:r.cat,count:due,done};
  }).filter(r=>r.count>0);
- const allFreq=[...Object.values(taskFreq).map(x=>({...x,type:'task'})),...routineFreq.map(x=>({...x,type:'routine'}))];
+ const repeatedTasks=Object.values(taskFreq).filter(x=>x.count>10).map(x=>({...x,type:'task'}));
+ const allFreq=[...repeatedTasks,...routineFreq.map(x=>({...x,type:'routine'}))];
  const byRepeat=[...allFreq].sort((a,b)=>b.count-a.count);
  const byDone=[...allFreq].filter(x=>x.done>0).sort((a,b)=>b.done-a.done);
  const byLeastDone=[...allFreq].filter(x=>x.count>=2).sort((a,b)=>a.done-b.done);
  const mostRepeated=byRepeat[0],mostDone=byDone[0],leastDone=byLeastDone[0];
+ // call analytics — across all history
+ const callCounts={};let totalCalls=0,totalAnswered=0;
+ Object.keys(S.calls).forEach(d=>(S.calls[d]||[]).forEach(c=>{
+  totalCalls++;if(c.answered)totalAnswered++;
+  const k=c.name.trim().toLowerCase();if(!k)return;
+  callCounts[k]=callCounts[k]||{name:c.name.trim(),count:0,answered:0};
+  callCounts[k].count++;if(c.answered)callCounts[k].answered++;
+ }));
+ const topCalled=Object.values(callCounts).sort((a,b)=>b.count-a.count)[0];
  document.getElementById('ach-out').innerHTML=`
  <div class="kg3">
  <div class="k"><div class="l">Score</div><div class="val g" style="font-size:18px">${avg}%</div><div class="sb">${label.toLowerCase()}</div></div>
@@ -1554,8 +1615,14 @@ function rAch(){const {from,to}=periodRange(achP);
  <div class="k"><div class="l">Most executed</div><div class="val s" style="font-size:14px">${mostDone?esc(mostDone.label).slice(0,14):'—'}</div><div class="sb">${mostDone?mostDone.done+' completions':'no data'}</div></div>
  <div class="k"><div class="l">Least executed</div><div class="val ${leastDone?'w':''}" style="font-size:14px">${leastDone?esc(leastDone.label).slice(0,14):'—'}</div><div class="sb">${leastDone?leastDone.done+' of '+leastDone.count+' done':'no data'}</div></div>
  </div>
- ${byRepeat.length?`<div class="card"><div class="t">Top repeated items</div>${byRepeat.slice(0,8).map(x=>{const pct2=x.count?Math.round(x.done/x.count*100):0;
- return `<div class="rb" style="margin-top:7px"><div style="flex:1"><div class="m" style="color:var(--text)">${esc(x.label)}${x.type==='routine'?' <span class=\"tag b\" style=\"margin-left:4px\">routine</span>':''}</div><div class="m">${x.count}x scheduled · ${x.done}x done · ${pct2}%</div></div></div>`;}).join('')}</div>`:`<div class="empty">No repeated tasks or routines yet in this period.</div>`}
+ ${byRepeat.length?`<div class="card"><div class="t">Top repeated items <span class="tag">tasks shown only if repeated 10+ times</span></div>${byRepeat.slice(0,8).map(x=>{const pct2=x.count?Math.round(x.done/x.count*100):0;
+ return `<div class="rb" style="margin-top:7px"><div style="flex:1"><div class="m" style="color:var(--text)">${esc(x.label)}${x.type==='routine'?' <span class="tag b" style="margin-left:4px">routine</span>':' <span class="tag" style="margin-left:4px">task</span>'}</div><div class="m">${x.count}x scheduled · ${x.done}x done · ${pct2}%</div></div></div>`;}).join('')}</div>`:`<div class="empty">No tasks repeated 10+ times yet, and no routines this period.</div>`}
+ <h2 class="st"><span class="n">·</span> Call activity</h2>
+ <div class="kg3">
+ <div class="k"><div class="l">Total calls</div><div class="val b" style="font-size:16px">${totalCalls}</div><div class="sb">all time</div></div>
+ <div class="k"><div class="l">Answered</div><div class="val s" style="font-size:16px">${totalAnswered}</div><div class="sb">${totalCalls?Math.round(totalAnswered/totalCalls*100):0}%</div></div>
+ <div class="k"><div class="l">Most called</div><div class="val g" style="font-size:14px">${topCalled?esc(topCalled.name).slice(0,14):'—'}</div><div class="sb">${topCalled?topCalled.count+'x · '+topCalled.answered+' answered':'no data'}</div></div>
+ </div>
  <h2 class="st"><span class="n">·</span> Score over the period</h2>
  <div class="card"><div class="sr" style="height:46px">${days.slice(-60).map(d=>{const x=dayScore(d);return `<div class="spk" style="height:${x===null?2:Math.max(3,x/100*46)}px;background:${x===null?'var(--line)':x>=80?'var(--sage)':x>=50?'var(--gold)':'var(--rust)'}"></div>`;}).join('')}</div>
  <div class="m" style="margin-top:6px">${scores.length} days logged · green ≥80%, gold ≥50%, red below</div></div>
