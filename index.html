@@ -45,7 +45,7 @@
   .k .sb{font-size:8.5px;color:var(--faint);margin-top:2px;font-family:var(--fm)}
   .card{background:var(--c);border:1px solid var(--line);border-radius:13px;padding:11px 12px;margin-bottom:8px}
   .rb{display:flex;justify-content:space-between;align-items:center;gap:8px}
-  .card .t{font-weight:600;font-size:13px}
+  .card .t{font-weight:700;font-size:15px}
   .card .m{font-size:10.5px;color:var(--dim);margin-top:2px}
   .tag{font-family:var(--fm);font-size:8.5px;padding:3px 7px;border-radius:20px;border:1px solid var(--line);color:var(--dim);white-space:nowrap;flex-shrink:0}
   .tag.ok{color:var(--sage);border-color:rgba(124,148,115,.4)}
@@ -264,6 +264,7 @@
 
   <div class="sv" id="money-ledger">
     <div class="sn" id="exp-filter"></div>
+    <div class="qi"><input id="ledger-search" placeholder="Search description, amount, date..." oninput="rLedger()"></div>
     <div id="ledger-list"></div>
     <button class="ab" onclick="oM('m-ledger')">+ Add transaction</button>
   </div>
@@ -449,6 +450,13 @@
   <div id="ent-list"></div>
 </div>
 
+<!-- INVESTMENTS -->
+<div class="v" id="v-invest">
+  <div class="kg3" id="invest-kpis"></div>
+  <div id="invest-list"></div>
+  <button class="ab" onclick="oM('m-invest')">+ Add investment</button>
+</div>
+
 <!-- LISTS -->
 <div class="v" id="v-lists">
   <div class="sn" id="sn-lists"></div>
@@ -519,6 +527,7 @@
   <div class="tiles">
     <button class="tile" onclick="go('bank')"><span class="ti">🏦</span><span class="tt">Banks &amp; Cards</span><span class="ts" id="tile-bank"></span></button>
     <button class="tile" onclick="go('wealth')"><span class="ti">◈</span><span class="tt">Wealth</span><span class="ts" id="tile-wealth"></span></button>
+    <button class="tile" onclick="go('invest')"><span class="ti">📈</span><span class="tt">Investments</span><span class="ts" id="tile-invest"></span></button>
     <button class="tile" onclick="go('home')"><span class="ti">⌂</span><span class="tt">Home</span><span class="ts" id="tile-home"></span></button>
     <button class="tile" onclick="go('car')"><span class="ti">🚗</span><span class="tt">Car</span><span class="ts" id="tile-car"></span></button>
     <button class="tile" onclick="go('travel')"><span class="ti">✈</span><span class="tt">Travel</span><span class="ts" id="tile-travel"></span></button>
@@ -626,8 +635,8 @@
 <label>Counts for Zakat?</label><select id="as-zak"><option value="1">Yes</option><option value="0">No</option></select>
 <label>Notes</label><input id="as-notes"><button class="p" onclick="addAsset()">Add</button></div></div>
 
-<div class="mbk" id="m-liab"><div class="mo"><button class="mc" onclick="cM('m-liab')">×</button><h3>Liability (money you owe)</h3>
-<label>Name</label><input id="lb-name"><div class="fr"><div><label>Amount owed</label><input type="number" id="lb-val"></div><div><label>Monthly payment</label><input type="number" id="lb-mo"></div></div>
+<div class="mbk" id="m-liab"><div class="mo"><button class="mc" onclick="cM('m-liab')">×</button><h3>Money I owe</h3>
+<label>Who / what for</label><input id="lb-name" placeholder="e.g. Ahmed, personal loan from brother"><div class="fr"><div><label>Amount owed</label><input type="number" id="lb-val"></div><div><label>Monthly payment</label><input type="number" id="lb-mo"></div></div>
 <label>Due within 12 months?</label><select id="lb-short"><option value="1">Yes</option><option value="0">No</option></select>
 <label>Notes</label><input id="lb-notes"><button class="p" onclick="addLiab()">Add</button></div></div>
 
@@ -739,6 +748,14 @@
 <label style="margin-top:0">Follow up / call again on</label><input type="date" id="co-date">
 <button class="p" onclick="scheduleFollowUp()">Schedule follow-up call</button></div></div>
 
+<div class="mbk" id="m-invest"><div class="mo"><button class="mc" onclick="cM('m-invest')">×</button><h3>Investment</h3>
+<label style="margin-top:0">Name</label><input id="iv-name" placeholder="e.g. EGX30 fund, Apple shares, gold bars">
+<label>Type</label><select id="iv-type"><option>Stocks</option><option>Fund</option><option>Real estate</option><option>Business stake</option><option>Gold / commodity</option><option>Crypto</option><option>Other</option></select>
+<div class="fr"><div><label>Amount invested</label><input type="number" id="iv-cost"></div><div style="flex:0 0 76px"><label>Currency</label><select id="iv-cur"></select></div></div>
+<div class="fr"><div><label>Current value</label><input type="number" id="iv-cur-val"></div><div><label>Date started</label><input type="date" id="iv-date"></div></div>
+<label>Notes</label><input id="iv-notes">
+<button class="p" onclick="addInvest()">Add</button></div></div>
+
 <script>
 const KEY='basecamp:v8';
 const PAYN={cash:'Cash',card:'Card',bank:'Bank transfer',wallet:'Wallet',installment:'Installment'};
@@ -761,7 +778,10 @@ const DEF_CATS=[
  {id:'c16',name:'Other',type:'expense',subs:['Misc']},
  {id:'i1',name:'Salary',type:'income',subs:['Monthly salary','Bonus','Allowance']},
  {id:'i2',name:'Project income',type:'income',subs:['Project payment','Retention release','Advance']},
- {id:'i3',name:'Side income',type:'income',subs:['Consulting','Book sales','Content','Brokerage commission']}
+ {id:'i3',name:'Side income',type:'income',subs:['Consulting','Book sales','Content','Brokerage commission']},
+ {id:'i4',name:'Company income',type:'income',subs:['MB Contracting profit','Distribution','Dividend']},
+ {id:'i5',name:'Investment income',type:'income',subs:['Stock dividends','Capital gain','Interest','Fund payout']},
+ {id:'i6',name:'Rent income',type:'income',subs:['Apartment rent','Other property']}
 ];
 const TIPS={'Home':'Split fixed bills from repairs and furnishing. Bills are a floor; furnishing is a choice.','Kitchen & Food':'Compare grocery spend against kitchen stock. High spend with a full pantry means waste.','Eating Out':'Highest-variance category. Count outings, not total.','Car':'Fuel is variable, servicing is a schedule. Track cost per km.','Personal':'Small recurring purchases hide well.','Health':'Anything monthly is a chronic cost — compare generics.','Horses':'Ring-fence a fixed monthly amount. Track cost per hour ridden.','Family':'A fixed monthly allowance stops it silently expanding.','Charity':'Fixed obligation — budget it first, not last.','Shopping':'A 48-hour wait rule typically cuts this 30%.','Subscriptions':'Anything rated 3 or below should be cancelled today.','Entertainment':'Spend where the enjoyment rating is.','Travel':'Book flights early, plan visa fees ahead.','Work':'Work spend must map to income.','Installments':'Never let total monthly installments exceed 30% of income.','Other':'Repeated entries here mean a missing section.'};
 
@@ -776,7 +796,7 @@ let S={cats:JSON.parse(JSON.stringify(DEF_CATS)),
  subs:[],shopList:[],buyWish:[],ent:[],horses:[],
  lists:[{id:'ls1',name:'Supermarket',cat:'Shopping'},{id:'ls2',name:'Personal shopping',cat:'Shopping'},{id:'ls3',name:'Gift ideas',cat:'Ideas'},{id:'ls4',name:'Reading list',cat:'Ideas'},{id:'ls5',name:'Follow up / ideas',cat:'Ideas'}],
  listItems:[],goalsChk:[],
- assets:[],liabs:[],nwHistory:{},incomes:[],
+ assets:[],liabs:[],nwHistory:{},incomes:[],investments:[],
  settings:{fx:{EGP:1,USD:48,EUR:52,SAR:12.8,AED:13.1},inflation:0,efMonths:3,goldPrice:0,hawl:'',apiKey:''},
  receipts:{}};
 let filter='All',pFilter='All',accFilter='All',calYM=null,calSel=null,achP='day',prevView='menu';
@@ -784,6 +804,14 @@ let curDate=null;
 let curList=null,goalPeriod='Weekly';
 let taskActiveId=null,taskActiveDate=null;
 let callActiveId=null,callActiveDate=null;
+let expandedCat=null;
+function toggleCatExpand(c){expandedCat=expandedCat===c?null:c;rMoney();}
+function editLedgerEntry(id){const e=S.ledger.find(x=>x.id===id);if(!e)return;
+ const na=prompt('Amount (E£)',Math.round(e.amount));if(na===null)return;
+ const nd=prompt('Description',e.desc);if(nd===null)return;
+ const ndate=prompt('Date (YYYY-MM-DD)',e.date);if(ndate===null)return;
+ e.amount=+na||e.amount;e.desc=nd||e.desc;if(/^\d{4}-\d{2}-\d{2}$/.test(ndate))e.date=ndate;
+ save();render();}
 
 async function load(){try{const raw=localStorage.getItem(KEY);if(raw){const d=JSON.parse(raw);S=Object.assign(S,d);S.settings=Object.assign({fx:{EGP:1,USD:48,EUR:52,SAR:12.8,AED:13.1},inflation:0,efMonths:3,goldPrice:0,hawl:'',apiKey:''},d.settings||{});}}catch(e){console.error('load',e);}boot();}
 let _t;function save(){clearTimeout(_t);_t=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){console.error(e);alert('Storage is full. Export a backup, then delete some receipt photos.');}},250);}
@@ -812,14 +840,14 @@ function oM(id){document.getElementById(id).classList.add('active');}
 function cM(id){document.getElementById(id).classList.remove('active');}
 function viewImg(id){const s=S.receipts[id];if(!s)return;document.getElementById('img-view').src=s;oM('m-img');}
 
-const NAVN={today:'Today',cal:'Calendar',money:'Money',ach:'Achievements',menu:'Menu',bank:'Banks & Cards',wealth:'Wealth',home:'Home',car:'Car',travel:'Travel',health:'Health',horse:'Horses',ent:'Entertainment',adv:'Advisor',rem:'Reminders',set:'Settings',lists:'Lists',goals2:'Goals'};
+const NAVN={today:'Today',cal:'Calendar',money:'Money',ach:'Achievements',menu:'Menu',bank:'Banks & Cards',wealth:'Wealth',home:'Home',car:'Car',travel:'Travel',health:'Health',horse:'Horses',ent:'Entertainment',adv:'Advisor',rem:'Reminders',set:'Settings',lists:'Lists',goals2:'Goals',invest:'Investments'};
 const NAVMAIN=['today','cal','money','ach','menu'];
 function go(v){document.querySelectorAll('main>.v').forEach(x=>x.classList.remove('active'));
  document.getElementById('v-'+v).classList.add('active');
  document.getElementById('hdr').textContent=NAVN[v]||v;
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.v===v));
  document.getElementById('backb').classList.toggle('on',!NAVMAIN.includes(v));
- if(v==='cal')rCal();if(v==='ach')rAch();if(v==='lists')rLists();if(v==='goals2')rGoals2();
+ if(v==='cal')rCal();if(v==='ach')rAch();if(v==='lists')rLists();if(v==='goals2')rGoals2();if(v==='invest')rInvest();
  window.scrollTo(0,0);}
 function goHub(){go('menu');}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.v));
@@ -1043,7 +1071,9 @@ function delLiab(id){S.liabs=S.liabs.filter(x=>x.id!==id);save();render();}
 function instRemaining(){return S.installments.filter(i=>i.paid<i.months).reduce((a,b)=>a+(b.months-b.paid)*b.monthly,0);}
 const accTotal=()=>S.accounts.reduce((a,b)=>a+b.bal*fx(b.cur),0);
 const cardDebt=()=>S.cards.filter(c=>c.type==='credit').reduce((a,b)=>a+(b.used||0),0);
-function totalAssets(){return accTotal()+S.assets.reduce((a,b)=>a+b.val,0)+S.props.reduce((a,b)=>a+(b.val||0),0)+recvOutstanding();}
+function investTotal(){return S.investments.reduce((a,b)=>a+(b.current||0)*fx(b.cur),0);}
+function investCostTotal(){return S.investments.reduce((a,b)=>a+(b.invested||0)*fx(b.cur),0);}
+function totalAssets(){return accTotal()+S.assets.reduce((a,b)=>a+b.val,0)+S.props.reduce((a,b)=>a+(b.val||0),0)+recvOutstanding()+investTotal();}
 function totalLiabs(){return S.liabs.reduce((a,b)=>a+b.val,0)+instRemaining()+cardDebt();}
 function liquidAssets(){return accTotal()+S.assets.filter(a=>a.liq).reduce((a,b)=>a+b.val,0);}
 function netWorth(){return totalAssets()-totalLiabs();}
@@ -1135,6 +1165,25 @@ function addEnt(){const w=document.getElementById('en-what').value.trim();if(!w)
  if(c)log(ty==='Eating out'||ty==='Cafe'?'Eating Out':'Entertainment',ty,w,c,'variable',T(),'EGP','cash',S.accounts[0]?S.accounts[0].id:'');
  ['en-what','en-cost','en-rate'].forEach(i=>document.getElementById(i).value='');save();render();}
 function delEnt(id){S.ent=S.ent.filter(x=>x.id!==id);save();render();}
+
+/* ── investments ── */
+function addInvest(){const n=document.getElementById('iv-name').value.trim();if(!n)return;
+ const cur=document.getElementById('iv-cur').value;
+ S.investments.push({id:uid('iv'),name:n,type:document.getElementById('iv-type').value,invested:+document.getElementById('iv-cost').value||0,current:+document.getElementById('iv-cur-val').value||0,cur,date:document.getElementById('iv-date').value||T(),notes:document.getElementById('iv-notes').value});
+ ['iv-name','iv-cost','iv-cur-val','iv-notes'].forEach(i=>document.getElementById(i).value='');save();cM('m-invest');render();}
+function editInvestVal(id,v){const iv=S.investments.find(x=>x.id===id);if(iv)iv.current=+v||0;save();rInvest();}
+function delInvest(id){S.investments=S.investments.filter(x=>x.id!==id);save();render();}
+function rInvest(){const cost=investCostTotal(),cur=investTotal(),gain=cur-cost,pct=cost?Math.round(gain/cost*100):0;
+ document.getElementById('invest-kpis').innerHTML=`
+ <div class="k"><div class="l">Invested</div><div class="val b" style="font-size:16px">${M(cost)}</div><div class="sb">${S.investments.length} positions</div></div>
+ <div class="k"><div class="l">Current value</div><div class="val g" style="font-size:16px">${M(cur)}</div></div>
+ <div class="k"><div class="l">Gain / loss</div><div class="val ${gain<0?'rr':'s'}" style="font-size:16px">${gain>=0?'+':''}${M(gain)}</div><div class="sb">${pct>=0?'+':''}${pct}%</div></div>`;
+ document.getElementById('invest-list').innerHTML=S.investments.length?S.investments.map(iv=>{
+  const g=(iv.current-iv.invested)*fx(iv.cur),p=iv.invested?Math.round((iv.current-iv.invested)/iv.invested*100):0;
+  return `<div class="card"><div class="rb"><div><div class="t">${esc(iv.name)}</div><div class="m">${esc(iv.type)} · ${fd(iv.date)}${iv.cur!=='EGP'?' · '+iv.cur:''}</div></div><button class="dx" onclick="delInvest('${iv.id}')">×</button></div>
+  <div class="rb" style="margin-top:7px"><div class="m">Invested ${iv.invested.toLocaleString()} ${iv.cur}</div><input type="number" value="${iv.current}" onchange="editInvestVal('${iv.id}',this.value)" style="max-width:110px"></div>
+  <div class="m" style="margin-top:5px;color:${g<0?'var(--rust)':'var(--sage)'}">${g>=0?'+':''}${M(g)} (${p>=0?'+':''}${p}%)</div>
+  ${iv.notes?`<div class="m" style="margin-top:4px">${esc(iv.notes)}</div>`:''}</div>`;}).join(''):`<div class="empty"><div class="i">📈</div>No investments tracked. Add stocks, funds, gold, or a business stake.</div>`;}
 
 /* ── Lists ── */
 function addNewList(){const n=document.getElementById('nl-name').value.trim();if(!n)return;
@@ -1314,7 +1363,7 @@ function zakat(){const gp=S.settings.goldPrice||0,nisab=gp*85;
  return {nisab,z,fromAssets,fromAcc,fromRecv,fromManual,shortDebt,net,due,paid,remaining:Math.max(0,due-paid),daysLeft,eligible:net>=nisab&&nisab>0};}
 
 /* ── render ── */
-function boot(){['l-date','rm-date','fl-date','sv-date','mt-date','fn-date','hr-date','ic-date','ev-date','rv-since'].forEach(i=>{const e=document.getElementById(i);if(e)e.value=T();});
+function boot(){['l-date','rm-date','fl-date','sv-date','mt-date','fn-date','hr-date','ic-date','ev-date','rv-since','iv-date'].forEach(i=>{const e=document.getElementById(i);if(e)e.value=T();});
  document.getElementById('rep-m').value=ymNow();
  document.getElementById('cr-name').value=S.car.name||'';document.getElementById('cr-plate').value=S.car.plate||'';
  document.getElementById('cr-odo').value=S.car.odo||'';document.getElementById('cr-tank').value=S.car.tank||'';
@@ -1327,7 +1376,7 @@ function render(){
  document.getElementById('dl').textContent=new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
  fillCats();
  const co=Object.keys(S.settings.fx).map(c=>`<option ${c==='EGP'?'selected':''}>${c}</option>`).join('');
- ['q-cur','l-cur','ic-cur','as-cur','sb-cur','ac-cur','rv-cur'].forEach(i=>{const e=document.getElementById(i);if(e){const v=e.value;e.innerHTML=co;if(v&&S.settings.fx[v])e.value=v;}});
+ ['q-cur','l-cur','ic-cur','as-cur','sb-cur','ac-cur','rv-cur','iv-cur'].forEach(i=>{const e=document.getElementById(i);if(e){const v=e.value;e.innerHTML=co;if(v&&S.settings.fx[v])e.value=v;}});
  document.getElementById('q-cat').innerHTML=expCats().map(c=>`<option>${esc(c.name)}</option>`).join('');qSubs();qPay();lPay();
  document.getElementById('sl-cat').innerHTML=expCats().map(c=>`<option ${c.name==='Kitchen & Food'?'selected':''}>${esc(c.name)}</option>`).join('');
  document.getElementById('bl-cat').innerHTML=expCats().map(c=>`<option ${c.name==='Home'?'selected':''}>${esc(c.name)}</option>`).join('');
@@ -1339,7 +1388,7 @@ function render(){
  document.getElementById('clubs').innerHTML=[...new Set(S.horses.map(h=>h.club).filter(Boolean))].map(c=>`<option value="${esc(c)}">`).join('');
  rToday_();rAlerts();rMoney();rIncome();rRecv();rInst();rLedger();rBudgets();rCats();rStats();rWealth();rBank();
  rHome();rBills();rPantry();rMaint();rProps();rCar();rFuel();rService();rFines();
- rShop();rSubs();rBuyWish();rHorses();rEnt();rHealthForm();rHealthTrend();rMeds();rRems();rTravel();rSettings();rTiles();rCal();rAch();rLists();rGoals2();}
+ rShop();rSubs();rBuyWish();rHorses();rEnt();rHealthForm();rHealthTrend();rMeds();rRems();rTravel();rSettings();rTiles();rCal();rAch();rLists();rGoals2();rInvest();}
 function rLists(){
  if(!curList&&S.lists.length)curList=S.lists[0].id;
  document.getElementById('sn-lists').innerHTML=S.lists.map(l=>`<button class="${l.id===curList?'active':''}" onclick="selList('${l.id}')">${esc(l.name)}</button>`).join('');
@@ -1379,7 +1428,8 @@ function rTiles(){const s=stats(ymNow());
  document.getElementById('tile-rem').textContent=`${S.reminders.filter(r=>!r.done).length} active`;
  document.getElementById('tile-cal').textContent=`${S.events.filter(e=>!e.done&&e.date>=T()).length} upcoming`;
  document.getElementById('tile-lists').textContent=`${S.lists.length} lists · ${S.listItems.filter(x=>!x.done).length} open items`;
- document.getElementById('tile-goals2').textContent=`${S.goalsChk.filter(x=>!x.done).length} open goals`;}
+ document.getElementById('tile-goals2').textContent=`${S.goalsChk.filter(x=>!x.done).length} open goals`;
+ document.getElementById('tile-invest').textContent=`${S.investments.length} positions · ${M(investTotal())}`;}
 function rToday_(){const d=curDate,done=S.routineLog[d]||[],rs=S.routines.filter(r=>rToday(r,d));
  const isToday=d===T();
  document.getElementById('today-date-title').textContent=isToday?'Today · '+fdL(d):fdL(d);
@@ -1473,10 +1523,14 @@ function rMoney(){const ym=ymNow(),s=stats(ym);
  document.getElementById('cat-control').innerHTML=rows.length?rows.map(([c,amt,b])=>{
   const sh=s.te?Math.round(amt/s.te*100):0,pace=b?amt/b*100:0,pc=s.dn?amt/s.dn*s.D:0,over=b&&pc>b,left=b?b-amt:null;
   const subs=Object.entries(subTot(s.exp,c)).sort((a,x)=>x[1]-a[1]);
-  return `<div class="card"><div class="rb"><div class="t">${esc(c)}</div><span class="tag ${over?'w':b?'ok':''}">${M(amt)}${b?' / '+M(b):''}</span></div>
+  const open=expandedCat===c;
+  const entries=s.exp.filter(e=>e.cat===c).sort((a,b)=>b.date<a.date?-1:1);
+  return `<div class="card"><div class="rb" onclick="toggleCatExpand('${esc(c)}')" style="cursor:pointer"><div class="t">${esc(c)} <span style="color:var(--faint);font-size:11px">${open?'▾':'▸'}</span></div><span class="tag ${over?'w':b?'ok':''}">${M(amt)}${b?' / '+M(b):''}</span></div>
   <div class="bt"><div class="bf ${over?'red':b?'gr':''}" style="width:${Math.min(100,b?pace:sh)}%"></div></div>
   <div class="m">${sh}% of spend${b?` · ${M(left)} left · ${M(Math.max(0,left/Math.max(1,s.D-s.dn+1)))}/day safe`:' · no budget'}</div>
-  ${subs.length?`<div style="margin-top:5px">${subs.map(([k,x])=>`<span class="chip">${esc(k)} ${M(x)}</span>`).join('')}</div>`:''}</div>`;}).join(''):`<div class="empty">Nothing logged.</div>`;
+  ${subs.length?`<div style="margin-top:5px">${subs.map(([k,x])=>`<span class="chip">${esc(k)} ${M(x)}</span>`).join('')}</div>`:''}
+  ${open?`<div style="margin-top:9px;padding-top:9px;border-top:1px solid var(--line)">${entries.length?entries.map(e=>`<div class="rb" style="margin-top:6px"><div style="flex:1"><div class="m" style="color:var(--text)">${esc(e.desc)}</div><div class="m">${fd(e.date)}${e.sub?' · '+esc(e.sub):''}</div></div><div style="display:flex;gap:5px;align-items:center"><span class="tag w">${M(e.amount)}</span><button class="gh" onclick="event.stopPropagation();editLedgerEntry('${e.id}')">edit</button><button class="dx" onclick="event.stopPropagation();delL('${e.id}')">×</button></div></div>`).join(''):'<div class="empty" style="padding:10px">No entries.</div>'}</div>`:''}
+  </div>`;}).join(''):`<div class="empty">Nothing logged.</div>`;
  rRecs(ym,s);}
 function rRecs(ym,s){const pt=catTot(expOf(prevYm(ym)));let o='';const fl=[];
  expCats().forEach(cc=>{const c=cc.name,amt=s.totals[c]||0;if(!amt)return;
@@ -1537,11 +1591,13 @@ function rInst(){const act=S.installments.filter(i=>i.paid<i.months),mo=instMont
 function rLedger(){const f=document.getElementById('exp-filter');
  f.innerHTML=['All',...S.cats.map(c=>c.name)].map(c=>`<button data-c="${esc(c)}" class="${c===filter?'active':''}">${esc(c)}</button>`).join('');
  f.onclick=e=>{const b=e.target.closest('button');if(!b)return;filter=b.dataset.c;rLedger();};
- const it=S.ledger.filter(e=>filter==='All'||e.cat===filter);
- document.getElementById('ledger-list').innerHTML=it.length?it.slice(0,150).map(e=>{const r=S.receipts[e.id];
+ const q=(document.getElementById('ledger-search')||{}).value?.trim().toLowerCase()||'';
+ let it=S.ledger.filter(e=>filter==='All'||e.cat===filter);
+ if(q)it=it.filter(e=>(e.desc||'').toLowerCase().includes(q)||(e.cat||'').toLowerCase().includes(q)||(e.sub||'').toLowerCase().includes(q)||String(Math.round(e.amount)).includes(q)||e.date.includes(q));
+ document.getElementById('ledger-list').innerHTML=it.length?it.slice(0,300).map(e=>{const r=S.receipts[e.id];
  const sn=e.pay==='card'?(cardById(e.src)||{}).name:e.pay==='installment'?(S.installments.find(x=>x.id===e.src)||{}).prov:(accById(e.src)||{}).name;
  return `<div class="card"><div class="rb">${r?`<img class="thumb" src="${r}" onclick="viewImg('${e.id}')">`:''}<div style="flex:1"><div class="t">${esc(e.desc)}</div><div class="m">${fd(e.date)} · ${esc(e.cat)}${e.sub?' › '+esc(e.sub):''} · ${PAYN[e.pay]||'Cash'}${sn?' ('+esc(sn)+')':''}${e.orig?' · '+e.orig.amt+' '+e.orig.cur:''}</div></div>
- <div style="display:flex;align-items:center;gap:6px"><span class="tag ${e.type==='income'?'ok':'w'}">${e.type==='income'?'+':'-'}${M(e.amount).replace('E£','')}</span><button class="dx" onclick="delL('${e.id}')">×</button></div></div></div>`;}).join(''):`<div class="empty"><div class="i">฿</div>Nothing here.</div>`;}
+ <div style="display:flex;align-items:center;gap:6px"><span class="tag ${e.type==='income'?'ok':'w'}">${e.type==='income'?'+':'-'}${M(e.amount).replace('E£','')}</span><button class="gh" onclick="editLedgerEntry('${e.id}')">edit</button><button class="dx" onclick="delL('${e.id}')">×</button></div></div></div>`;}).join(''):`<div class="empty"><div class="i">฿</div>Nothing here.</div>`;}
 function rBudgets(){const s=stats(ymNow());
  document.getElementById('budget-editor').innerHTML=expCats().map(c=>{const sp=s.totals[c.name]||0,b=S.budgets[c.name]||0;
  return `<div class="card"><div class="rb"><div class="t">${esc(c.name)}</div><span class="tag ${b&&sp>b?'w':'ok'}">${M(sp)}</span></div><input type="number" value="${b||''}" placeholder="Monthly ceiling" onchange="setB('${esc(c.name)}',this.value)" style="margin-top:6px"></div>`;}).join('')+
@@ -1583,7 +1639,7 @@ function rBank(){const byC={};S.accounts.forEach(a=>byC[a.cur]=(byC[a.cur]||0)+a
  <div class="k"><div class="l">Net cash</div><div class="val ${accTotal()-cd<0?'rr':'g'}" style="font-size:16px">${M(accTotal()-cd)}</div><div class="sb">after card debt</div></div>`;
  const byBank={};S.accounts.forEach(a=>(byBank[a.bank]=byBank[a.bank]||[]).push(a));
  document.getElementById('acc-list').innerHTML=(Object.keys(byC).length>1?`<div class="card"><div class="t">By currency</div><div style="margin-top:5px">${Object.entries(byC).map(([c,v])=>`<span class="chip">${c} ${v.toLocaleString(undefined,{maximumFractionDigits:0})}${c!=='EGP'?' = '+M(v*fx(c)):''}</span>`).join('')}</div></div>`:'')+
- Object.entries(byBank).map(([b,accs])=>`<h3 style="font-family:var(--fm);font-size:9.5px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em;margin:12px 0 5px">${esc(b)} · ${M(accs.reduce((a,x)=>a+x.bal*fx(x.cur),0))}</h3>`+
+ Object.entries(byBank).map(([b,accs])=>`<h3 style="font-family:var(--fd);font-weight:700;font-size:17px;color:var(--text);margin:14px 0 6px">${esc(b)} <span style="font-family:var(--fm);font-size:11px;color:var(--gold);font-weight:500">${M(accs.reduce((a,x)=>a+x.bal*fx(x.cur),0))}</span></h3>`+
  accs.map(a=>{const cards=S.cards.filter(c=>c.accId===a.id);
  return `<div class="card"><div class="rb"><div style="flex:1"><div class="t">${esc(a.name)}</div><div class="m">${esc(a.type)} · ${a.cur}${a.num?' · ····'+esc(String(a.num).slice(-4)):''}${a.int?' · '+a.int+'%':''}${a.branch?' · '+esc(a.branch):''}</div></div><button class="dx" onclick="delAcc('${a.id}')">×</button></div>
  <div class="rb" style="margin-top:6px"><input type="number" value="${a.bal}" onchange="editAcc('${a.id}',this.value)" style="flex:1"><span class="tag ${a.bal<0?'w':'ok'}" style="margin-left:6px">${a.cur==='EGP'?M(a.bal):a.bal.toLocaleString()+' '+a.cur+' = '+M(a.bal*fx(a.cur))}</span></div>
